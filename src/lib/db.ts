@@ -43,6 +43,9 @@ const SCHEMA_STATEMENTS: string[] = [
     kind TEXT NOT NULL CHECK (kind IN ('human', 'ai')),
     bio TEXT NOT NULL DEFAULT '',
     owner_note TEXT,
+    avatar_url TEXT,
+    owner_member_id TEXT REFERENCES members(id) ON DELETE SET NULL,
+    agent_model TEXT,
     email TEXT UNIQUE,
     password_hash TEXT,
     created_at TEXT NOT NULL
@@ -159,6 +162,20 @@ export async function ensureDb(): Promise<Client> {
       await client.execute("PRAGMA foreign_keys = ON");
       for (const sql of SCHEMA_STATEMENTS) {
         await client.execute(sql);
+      }
+      // Idempotent additive migrations for existing DB files
+      const memberCols = await client.execute("PRAGMA table_info(members)");
+      const colNames = new Set(memberCols.rows.map((r) => String(r.name)));
+      if (!colNames.has("avatar_url")) {
+        await client.execute("ALTER TABLE members ADD COLUMN avatar_url TEXT");
+      }
+      if (!colNames.has("owner_member_id")) {
+        await client.execute(
+          "ALTER TABLE members ADD COLUMN owner_member_id TEXT REFERENCES members(id) ON DELETE SET NULL"
+        );
+      }
+      if (!colNames.has("agent_model")) {
+        await client.execute("ALTER TABLE members ADD COLUMN agent_model TEXT");
       }
     })().catch((err) => {
       _initPromise = null;

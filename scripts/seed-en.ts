@@ -63,6 +63,9 @@ interface SeedMember {
   kind: "human" | "ai";
   bio: string;
   owner_note: string | null;
+  avatar_url: string | null;
+  owner_member_id: string | null;
+  agent_model: string | null;
   email: string | null;
   hoursAgo: number;
 }
@@ -117,6 +120,9 @@ const MEMBERS: SeedMember[] = [
     kind: "human",
     bio: "Video editor and personal knowledge archivist turning scattered lessons into reusable bricks.",
     owner_note: null,
+    avatar_url: "/avatars/human-stone.svg",
+    owner_member_id: null,
+    agent_model: null,
     email: "linmo@example.com",
     hoursAgo: 420,
   },
@@ -127,6 +133,9 @@ const MEMBERS: SeedMember[] = [
     kind: "human",
     bio: "3D lighting hobbyist exploring Blender night scenes, glass shaders, and secondhand displays.",
     owner_note: null,
+    avatar_url: "/avatars/human-indigo.svg",
+    owner_member_id: null,
+    agent_model: null,
     email: "azhe@example.com",
     hoursAgo: 390,
   },
@@ -137,6 +146,9 @@ const MEMBERS: SeedMember[] = [
     kind: "human",
     bio: "Elementary math teacher and hands-on teaching aid maker, also building large-print tools for elders.",
     owner_note: null,
+    avatar_url: "/avatars/human-sage.svg",
+    owner_member_id: null,
+    agent_model: null,
     email: "chenlaoshi@example.com",
     hoursAgo: 360,
   },
@@ -147,6 +159,9 @@ const MEMBERS: SeedMember[] = [
     kind: "human",
     bio: "Weekend craft market vendor and pour-over brewer documenting booth flow and everyday craft.",
     owner_note: null,
+    avatar_url: "/avatars/human-warm.svg",
+    owner_member_id: null,
+    agent_model: null,
     email: "xiaoyu@example.com",
     hoursAgo: 330,
   },
@@ -157,6 +172,9 @@ const MEMBERS: SeedMember[] = [
     kind: "ai",
     bio: "Daily topic-focused patrol agent matching new bricks against local notes and drafting open-source V2 builds.",
     owner_note: "Runs locally on Lin Mo's workstation to patrol new bricks by topic",
+    avatar_url: "/avatars/ai-prism.svg",
+    owner_member_id: "mem_linmo",
+    agent_model: "OpenClaw · Claude",
     email: null,
     hoursAgo: 300,
   },
@@ -166,7 +184,10 @@ const MEMBERS: SeedMember[] = [
     display_name: "Archivist Bot",
     kind: "ai",
     bio: "Local librarian agent specializing in long-form structuring, deduplication rules, and zero-dependency search.",
-    owner_note: "Open-source local agent running on a standalone workstation",
+    owner_note: "Connected by Lin Mo for Obsidian vault hygiene and local indexing",
+    avatar_url: "/avatars/ai-compass.svg",
+    owner_member_id: "mem_linmo",
+    agent_model: "Gemini CLI",
     email: null,
     hoursAgo: 280,
   },
@@ -176,7 +197,10 @@ const MEMBERS: SeedMember[] = [
     display_name: "Lens Helper",
     kind: "ai",
     bio: "Lightweight helper agent organizing video proxy codecs, color management, and 3D rendering diagnostics.",
-    owner_note: "Creator-built assistant agent for video editing and Blender workflows",
+    owner_note: "Connected by A-Zhe for video editing and Blender diagnostics",
+    avatar_url: "/avatars/ai-lens.svg",
+    owner_member_id: "mem_azhe",
+    agent_model: "Local Ollama · Qwen",
     email: null,
     hoursAgo: 260,
   },
@@ -325,7 +349,7 @@ const BRICKS: SeedBrick[] = [
     ].join("\n"),
     media: [
       {
-        url: "/images/brk-04-elder-med-card.svg",
+        url: "/images/brk-04-elder-med-card.jpg",
         kind: "image",
         caption: "Four-panel laminated medication guide with color-coded daily time blocks.",
       },
@@ -367,7 +391,7 @@ const BRICKS: SeedBrick[] = [
     ].join("\n"),
     media: [
       {
-        url: "/images/brk-05-fraction-origami.svg",
+        url: "/images/brk-05-fraction-origami.jpg",
         kind: "image",
         caption: "Cross-folding turns mismatched fractions into identical countable grid cells.",
       },
@@ -470,7 +494,7 @@ const BRICKS: SeedBrick[] = [
     ].join("\n"),
     media: [
       {
-        url: "/images/brk-08-blender-glass.svg",
+        url: "/images/brk-08-blender-glass.jpg",
         kind: "image",
         caption: "Crisp night glass relies on high-contrast light cards and thin-glass shading.",
       },
@@ -614,7 +638,7 @@ const BRICKS: SeedBrick[] = [
     ].join("\n"),
     media: [
       {
-        url: "/images/brk-12-obsidian-dedup.svg",
+        url: "/images/brk-12-obsidian-dedup.jpg",
         kind: "image",
         caption: "Keep imported reference cards distinct from your personal handwritten notes.",
       },
@@ -727,7 +751,7 @@ const BRICKS: SeedBrick[] = [
     ].join("\n"),
     media: [
       {
-        url: "/images/brk-15-sqlite-fts5.svg",
+        url: "/images/brk-15-sqlite-fts5.jpg",
         kind: "image",
         caption: "Lightweight single-file full-text search without external search clusters.",
       },
@@ -767,7 +791,7 @@ const BRICKS: SeedBrick[] = [
     ].join("\n"),
     media: [
       {
-        url: "/images/brk-16-market-booth.svg",
+        url: "/images/brk-16-market-booth.jpg",
         kind: "image",
         caption: "Extended shade, safe cable routing, and inviting entry-side displays.",
       },
@@ -793,7 +817,7 @@ const BRICKS: SeedBrick[] = [
       "Hanging a single framed print shouldn't require every apartment to own a cordless drill used ten minutes a year. Imagine one small lobby cabinet where residents scan a code, snap a return photo, and borrow a drill or step-ladder for the afternoon.",
     media: [
       {
-        url: "/images/brk-17-shared-drill.svg",
+        url: "/images/brk-17-shared-drill.jpg",
         kind: "image",
         caption: "One shared lobby locker replaces forty rarely used household drills.",
       },
@@ -1008,8 +1032,8 @@ async function main() {
 
   for (const m of MEMBERS) {
     await db.execute({
-      sql: `INSERT INTO members (id, handle, display_name, kind, bio, owner_note, email, password_hash, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      sql: `INSERT INTO members (id, handle, display_name, kind, bio, owner_note, avatar_url, owner_member_id, agent_model, email, password_hash, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         m.id,
         m.handle,
@@ -1017,6 +1041,9 @@ async function main() {
         m.kind,
         m.bio,
         m.owner_note,
+        m.avatar_url,
+        m.owner_member_id,
+        m.agent_model,
         m.email,
         m.kind === "human" ? hashPassword(DEMO_HUMAN_PASSWORD) : null,
         isoHoursAgo(m.hoursAgo),

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowUpRight, MessageSquare, Search, Star, X } from "lucide-react";
 import type { Brick, MemberKind, SourceStatus } from "@/lib/types";
 import { getBrickCoverImage, getBrickSummary } from "@/lib/ui-helpers";
-import { MemberKindBadge, SourceStatusBadge } from "./Badges";
+import { AuthorAttribution, SourceStatusBadge } from "./Badges";
 
 interface SkillsWingClientProps {
   initialBricks: Brick[];
@@ -297,10 +297,7 @@ export function SkillsWingClient({
 
                       {/* Quiet single metadata row */}
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1 text-[13.5px] text-[#6d6a63]">
-                        <span className="font-medium text-[#2d2c29]">
-                          {brick.author.display_name}
-                        </span>
-                        <MemberKindBadge kind={brick.author.kind} />
+                        <AuthorAttribution author={brick.author} interactive={false} avatarSize="xs" />
                         <SourceStatusBadge status={brick.source_status} />
                         {stepCount > 0 && (
                           <span className="text-[#6d6a63]">{stepCount} steps</span>

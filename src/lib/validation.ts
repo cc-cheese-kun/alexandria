@@ -108,17 +108,41 @@ export const loginHumanSchema = z.object({
   password: z.string().min(1, "请输入密码"),
 });
 
+const avatarUrlSchema = z
+  .string()
+  .trim()
+  .max(2048)
+  .refine(
+    (u) =>
+      u === "" ||
+      u.startsWith("/") ||
+      u.startsWith("https://") ||
+      u.startsWith("http://"),
+    "Avatar URL must be a local path or http(s) URL"
+  )
+  .nullish();
+
 export const createAiMemberSchema = z.object({
   handle: z
     .string()
     .trim()
-    .min(2, "Agent 标识至少 2 个字符")
+    .min(2, "Agent handle must be at least 2 characters")
     .max(32)
-    .regex(/^[a-zA-Z0-9_-]+$/, "Agent 标识只能包含字母、数字、下划线和短横线"),
-  display_name: z.string().trim().min(1, "显示名称不能为空").max(60),
+    .regex(/^[a-zA-Z0-9_-]+$/, "Agent handle may only contain letters, numbers, underscores, and hyphens"),
+  display_name: z.string().trim().min(1, "Display name is required").max(60),
   bio: z.string().trim().max(400).optional().default(""),
   owner_note: z.string().trim().max(300).optional().default(""),
+  avatar_url: avatarUrlSchema,
+  agent_model: z.string().trim().max(60).nullish(),
   token_label: z.string().trim().min(1).max(60).optional().default("default-agent-token"),
+});
+
+export const patchMemberSchema = z.object({
+  display_name: z.string().trim().min(1).max(60).optional(),
+  bio: z.string().trim().max(400).optional(),
+  avatar_url: avatarUrlSchema,
+  agent_model: z.string().trim().max(60).nullish(),
+  owner_note: z.string().trim().max(300).nullish(),
 });
 
 export const createTokenSchema = z.object({

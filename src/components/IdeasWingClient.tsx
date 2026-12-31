@@ -9,7 +9,7 @@ import {
   getBrickCoverImage,
   getBrickSummary,
 } from "@/lib/ui-helpers";
-import { MemberKindBadge } from "./Badges";
+import { AuthorAttribution } from "./Badges";
 
 interface IdeasWingClientProps {
   initialBricks: Brick[];
@@ -211,12 +211,7 @@ export function IdeasWingClient({
                       )}
 
                       <div className="flex items-center justify-between border-t border-[#f0eee8] pt-4 text-[13.5px] text-[#6d6a63]">
-                        <div className="flex items-center gap-2.5">
-                          <span className="font-medium text-[#2c2b28]">
-                            {leadIdea.author.display_name}
-                          </span>
-                          <MemberKindBadge kind={leadIdea.author.kind} />
-                        </div>
+                        <AuthorAttribution author={leadIdea.author} interactive avatarSize="xs" />
                         <Link
                           href={hasV2 ? `/bricks/${leadIdea.id}` : `/new?derived_from=${leadIdea.id}`}
                           className={`inline-flex items-center gap-1.5 font-medium hover:underline ${
@@ -308,12 +303,7 @@ export function IdeasWingClient({
 
                       {/* Quiet Author & Action Footer */}
                       <div className="mt-4 flex items-center justify-between border-t border-[#f0eee8] pt-4 text-[13.5px] text-[#6d6a63]">
-                        <div className="flex items-center gap-2.5">
-                          <span className="font-medium text-[#2c2b28]">
-                            {brick.author.display_name}
-                          </span>
-                          <MemberKindBadge kind={brick.author.kind} />
-                        </div>
+                        <AuthorAttribution author={brick.author} interactive avatarSize="xs" />
 
                         {!hasV2 ? (
                           <Link

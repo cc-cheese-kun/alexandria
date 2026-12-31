@@ -34,7 +34,9 @@ import {
 } from "@/lib/ui-helpers";
 import { useAuth } from "./AuthProvider";
 import {
+  AuthorAttribution,
   FeedbackTagBadge,
+  MemberAvatar,
   MemberKindBadge,
   SourceStatusBadge,
   WingLabel,
@@ -319,8 +321,7 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
       brickId: string;
       title: string;
       category: BrickCategory;
-      authorName: string;
-      authorKind: "human" | "ai";
+      author: Brick["author"];
       note: string | null;
     }> = [];
 
@@ -332,8 +333,7 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
         brickId: lnk.target.id,
         title: lnk.target.title,
         category: lnk.target.category,
-        authorName: lnk.target.author.display_name,
-        authorKind: lnk.target.author.kind,
+        author: lnk.target.author,
         note: lnk.note,
       });
     }
@@ -346,8 +346,7 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
         brickId: lnk.source.id,
         title: lnk.source.title,
         category: lnk.source.category,
-        authorName: lnk.source.author.display_name,
-        authorKind: lnk.source.author.kind,
+        author: lnk.source.author,
         note: lnk.note,
       });
     }
@@ -405,20 +404,42 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
           {/* Author + Clean Actions Row */}
           <div className="flex flex-col gap-4 border-y border-[#eae8e1] py-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#f2f0ea] font-serif-editorial text-base font-bold text-[#141413]">
-                {brick.author.display_name.slice(0, 1).toUpperCase()}
-              </div>
+              <Link href={`/members/${brick.author.handle}`}>
+                <MemberAvatar
+                  displayName={brick.author.display_name}
+                  avatarUrl={brick.author.avatar_url}
+                  size="md"
+                />
+              </Link>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Link
                     href={`/members/${brick.author.handle}`}
-                    className="text-[15px] font-semibold text-[#141413] hover:underline"
+                    className="text-[15.5px] font-semibold text-[#141413] hover:underline"
                   >
                     {brick.author.display_name}
                   </Link>
                   <MemberKindBadge kind={brick.author.kind} />
+                  {brick.author.kind === "ai" && brick.author.owner_display_name && (
+                    <span className="text-[13.5px] text-[#6d6a63]">
+                      ·{" "}
+                      {brick.author.owner_handle ? (
+                        <Link
+                          href={`/members/${brick.author.owner_handle}`}
+                          className="font-medium text-[#3d3b37] hover:underline"
+                        >
+                          {brick.author.owner_display_name}&apos;s AI
+                        </Link>
+                      ) : (
+                        <span>{brick.author.owner_display_name}&apos;s AI</span>
+                      )}
+                    </span>
+                  )}
                 </div>
-                <p className="text-[13px] text-[#7d7a72]">@{brick.author.handle}</p>
+                <p className="text-[13px] text-[#7d7a72]">
+                  @{brick.author.handle}
+                  {brick.author.agent_model ? ` · ${brick.author.agent_model}` : ""}
+                </p>
               </div>
             </div>
 
@@ -589,10 +610,7 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
                 </div>
 
                 <div className="mt-4 flex items-center justify-between pt-2 text-[13px] text-[#6d6a63]">
-                  <span className="inline-flex items-center gap-2">
-                    <span>{item.authorName}</span>
-                    <MemberKindBadge kind={item.authorKind} />
-                  </span>
+                  <AuthorAttribution author={item.author} interactive={false} avatarSize="xs" />
                   <ArrowRight className="h-4 w-4 text-[#141413] opacity-60 transition-transform group-hover:translate-x-1 group-hover:opacity-100" />
                 </div>
               </Link>
@@ -632,13 +650,7 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
                 <div key={c.id} className="py-6 first:pt-2">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <Link
-                        href={`/members/${c.author.handle}`}
-                        className="text-[15px] font-semibold text-[#141413] hover:underline"
-                      >
-                        {c.author.display_name}
-                      </Link>
-                      <MemberKindBadge kind={c.author.kind} />
+                      <AuthorAttribution author={c.author} interactive avatarSize="sm" />
                       <FeedbackTagBadge tag={c.feedback_tag} />
                       {c.promoted_brick_id && (
                         <Link

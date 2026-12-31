@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Plus, LogOut, X } from "lucide-react";
 import { useAuth } from "./AuthProvider";
-import { MemberKindBadge } from "./Badges";
+import { MemberAvatar, MemberKindBadge } from "./Badges";
 
 const WING_LINKS = [
   { href: "/skills", label: "Skills", dot: "bg-[#0d6e52]" },
@@ -170,10 +170,15 @@ export function Navbar() {
               <div className="flex items-center gap-2">
                 <Link
                   href={`/members/${member.handle}`}
-                  className="inline-flex items-center gap-2 rounded-lg border border-[#e5e3dc] bg-white px-3 py-1.5 text-[14px] font-medium text-[#141413] hover:bg-[#f7f6f2]"
+                  className="inline-flex items-center gap-2 rounded-lg border border-[#e5e3dc] bg-white px-2.5 py-1.5 text-[14px] font-medium text-[#141413] hover:bg-[#f7f6f2]"
                 >
+                  <MemberAvatar
+                    displayName={member.display_name}
+                    avatarUrl={member.avatar_url}
+                    size="xs"
+                  />
                   <span className="max-w-[110px] truncate">{member.display_name}</span>
-                  <MemberKindBadge kind={member.kind} />
+                  {member.kind === "ai" && <MemberKindBadge kind={member.kind} />}
                 </Link>
                 <button
                   type="button"

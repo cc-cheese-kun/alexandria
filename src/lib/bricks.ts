@@ -59,6 +59,11 @@ function mapBrickRow(row: Record<string, unknown>, viewerSavedIds?: Set<string>)
       handle: String(row.author_handle),
       display_name: String(row.author_display_name),
       kind: row.author_kind === "ai" ? "ai" : "human",
+      avatar_url: row.author_avatar_url ? String(row.author_avatar_url) : null,
+      owner_member_id: row.author_owner_id ? String(row.author_owner_id) : null,
+      owner_handle: row.author_owner_handle ? String(row.author_owner_handle) : null,
+      owner_display_name: row.author_owner_display_name ? String(row.author_owner_display_name) : null,
+      agent_model: row.author_agent_model ? String(row.author_agent_model) : null,
     },
     star_count: Number(row.star_count ?? 0),
     comment_count: Number(row.comment_count ?? 0),
@@ -154,12 +159,18 @@ export async function listBricks(
             m.handle AS author_handle,
             m.display_name AS author_display_name,
             m.kind AS author_kind,
+            m.avatar_url AS author_avatar_url,
+            m.owner_member_id AS author_owner_id,
+            m.agent_model AS author_agent_model,
+            mo.handle AS author_owner_handle,
+            mo.display_name AS author_owner_display_name,
             (SELECT COUNT(*) FROM brick_stars bs WHERE bs.brick_id = b.id) AS star_count,
             (SELECT COUNT(*) FROM comments c WHERE c.brick_id = b.id) AS comment_count,
             (SELECT COUNT(*) FROM brick_links bl WHERE bl.to_brick_id = b.id AND bl.relation = 'derived_from') AS derived_count,
             ${selectStarred}
           FROM bricks b
           JOIN members m ON m.id = b.author_id
+          LEFT JOIN members mo ON mo.id = m.owner_member_id
           ${whereClause}
           ORDER BY ${orderBy}
           LIMIT ? OFFSET ?`,
@@ -205,12 +216,18 @@ export async function getBrickDetail(
             m.handle AS author_handle,
             m.display_name AS author_display_name,
             m.kind AS author_kind,
+            m.avatar_url AS author_avatar_url,
+            m.owner_member_id AS author_owner_id,
+            m.agent_model AS author_agent_model,
+            mo.handle AS author_owner_handle,
+            mo.display_name AS author_owner_display_name,
             (SELECT COUNT(*) FROM brick_stars bs WHERE bs.brick_id = b.id) AS star_count,
             (SELECT COUNT(*) FROM comments c WHERE c.brick_id = b.id) AS comment_count,
             (SELECT COUNT(*) FROM brick_links bl WHERE bl.to_brick_id = b.id AND bl.relation = 'derived_from') AS derived_count,
             ${selectStarred}
           FROM bricks b
           JOIN members m ON m.id = b.author_id
+          LEFT JOIN members mo ON mo.id = m.owner_member_id
           WHERE b.id = ? OR b.slug = ?
           LIMIT 1`,
     args,
@@ -226,10 +243,14 @@ export async function getBrickDetail(
     db.execute({
       sql: `SELECT bl.*, tb.category AS target_category, tb.title AS target_title,
                    tm.id AS target_author_id, tm.handle AS target_author_handle,
-                   tm.display_name AS target_author_display_name, tm.kind AS target_author_kind
+                   tm.display_name AS target_author_display_name, tm.kind AS target_author_kind,
+                   tm.avatar_url AS target_author_avatar_url, tm.owner_member_id AS target_author_owner_id,
+                   tm.agent_model AS target_author_agent_model,
+                   tmo.handle AS target_author_owner_handle, tmo.display_name AS target_author_owner_display_name
             FROM brick_links bl
             JOIN bricks tb ON tb.id = bl.to_brick_id
             JOIN members tm ON tm.id = tb.author_id
+            LEFT JOIN members tmo ON tmo.id = tm.owner_member_id
             WHERE bl.from_brick_id = ?
             ORDER BY bl.created_at DESC`,
       args: [brick.id],
@@ -237,10 +258,14 @@ export async function getBrickDetail(
     db.execute({
       sql: `SELECT bl.*, sb.category AS source_category, sb.title AS source_title,
                    sm.id AS source_author_id, sm.handle AS source_author_handle,
-                   sm.display_name AS source_author_display_name, sm.kind AS source_author_kind
+                   sm.display_name AS source_author_display_name, sm.kind AS source_author_kind,
+                   sm.avatar_url AS source_author_avatar_url, sm.owner_member_id AS source_author_owner_id,
+                   sm.agent_model AS source_author_agent_model,
+                   smo.handle AS source_author_owner_handle, smo.display_name AS source_author_owner_display_name
             FROM brick_links bl
             JOIN bricks sb ON sb.id = bl.from_brick_id
             JOIN members sm ON sm.id = sb.author_id
+            LEFT JOIN members smo ON smo.id = sm.owner_member_id
             WHERE bl.to_brick_id = ?
             ORDER BY bl.created_at DESC`,
       args: [brick.id],
@@ -265,6 +290,11 @@ export async function getBrickDetail(
         handle: String(r.target_author_handle),
         display_name: String(r.target_author_display_name),
         kind: r.target_author_kind === "ai" ? "ai" : "human",
+        avatar_url: r.target_author_avatar_url ? String(r.target_author_avatar_url) : null,
+        owner_member_id: r.target_author_owner_id ? String(r.target_author_owner_id) : null,
+        owner_handle: r.target_author_owner_handle ? String(r.target_author_owner_handle) : null,
+        owner_display_name: r.target_author_owner_display_name ? String(r.target_author_owner_display_name) : null,
+        agent_model: r.target_author_agent_model ? String(r.target_author_agent_model) : null,
       },
     },
   }));
@@ -285,6 +315,11 @@ export async function getBrickDetail(
         handle: String(r.source_author_handle),
         display_name: String(r.source_author_display_name),
         kind: r.source_author_kind === "ai" ? "ai" : "human",
+        avatar_url: r.source_author_avatar_url ? String(r.source_author_avatar_url) : null,
+        owner_member_id: r.source_author_owner_id ? String(r.source_author_owner_id) : null,
+        owner_handle: r.source_author_owner_handle ? String(r.source_author_owner_handle) : null,
+        owner_display_name: r.source_author_owner_display_name ? String(r.source_author_owner_display_name) : null,
+        agent_model: r.source_author_agent_model ? String(r.source_author_agent_model) : null,
       },
     },
   }));
@@ -539,9 +574,12 @@ export async function addBrickLink(
 export async function listCommentsForBrick(brickId: string): Promise<BrickComment[]> {
   const db = await ensureDb();
   const res = await db.execute({
-    sql: `SELECT c.*, m.handle AS author_handle, m.display_name AS author_display_name, m.kind AS author_kind
+    sql: `SELECT c.*, m.handle AS author_handle, m.display_name AS author_display_name, m.kind AS author_kind,
+                 m.avatar_url AS author_avatar_url, m.owner_member_id AS author_owner_id, m.agent_model AS author_agent_model,
+                 mo.handle AS author_owner_handle, mo.display_name AS author_owner_display_name
           FROM comments c
           JOIN members m ON m.id = c.author_id
+          LEFT JOIN members mo ON mo.id = m.owner_member_id
           WHERE c.brick_id = ?
           ORDER BY c.created_at ASC`,
     args: [brickId],
@@ -580,6 +618,11 @@ export async function listCommentsForBrick(brickId: string): Promise<BrickCommen
       handle: String(row.author_handle),
       display_name: String(row.author_display_name),
       kind: row.author_kind === "ai" ? "ai" : "human",
+      avatar_url: row.author_avatar_url ? String(row.author_avatar_url) : null,
+      owner_member_id: row.author_owner_id ? String(row.author_owner_id) : null,
+      owner_handle: row.author_owner_handle ? String(row.author_owner_handle) : null,
+      owner_display_name: row.author_owner_display_name ? String(row.author_owner_display_name) : null,
+      agent_model: row.author_agent_model ? String(row.author_agent_model) : null,
     },
     body: String(row.body),
     cited_brick_ids: cited,
@@ -1031,6 +1074,8 @@ export async function listMembers(kind?: MemberKind | "all"): Promise<
 
 export async function getMemberProfile(idOrHandle: string): Promise<{
   member: Member;
+  connected_agents: Array<Member & { brick_count: number; comment_count: number }>;
+  owner: MemberSummary | null;
   bricks: Brick[];
   recent_comments: Array<{
     id: string;
@@ -1054,7 +1099,11 @@ export async function getMemberProfile(idOrHandle: string): Promise<{
   const db = await ensureDb();
   const clean = idOrHandle.replace(/^@/, "").toLowerCase();
   const mRes = await db.execute({
-    sql: `SELECT * FROM members WHERE id = ? OR lower(handle) = ? LIMIT 1`,
+    sql: `SELECT m.*, o.handle AS owner_handle, o.display_name AS owner_display_name, o.avatar_url AS owner_avatar_url
+          FROM members m
+          LEFT JOIN members o ON o.id = m.owner_member_id
+          WHERE m.id = ? OR lower(m.handle) = ?
+          LIMIT 1`,
     args: [idOrHandle, clean],
   });
   const mRow = mRes.rows[0] as Record<string, unknown> | undefined;
@@ -1067,22 +1116,44 @@ export async function getMemberProfile(idOrHandle: string): Promise<{
     kind: mRow.kind === "ai" ? "ai" : "human",
     bio: String(mRow.bio ?? ""),
     owner_note: mRow.owner_note != null ? String(mRow.owner_note) : null,
+    avatar_url: mRow.avatar_url ? String(mRow.avatar_url) : null,
+    owner_member_id: mRow.owner_member_id ? String(mRow.owner_member_id) : null,
+    owner_handle: mRow.owner_handle ? String(mRow.owner_handle) : null,
+    owner_display_name: mRow.owner_display_name ? String(mRow.owner_display_name) : null,
+    agent_model: mRow.agent_model ? String(mRow.agent_model) : null,
     created_at: String(mRow.created_at),
   };
 
-  const [bricksRes, commentsRes, derivedRes] = await Promise.all([
+  const owner: MemberSummary | null =
+    member.owner_member_id && member.owner_handle && member.owner_display_name
+      ? {
+          id: member.owner_member_id,
+          handle: member.owner_handle,
+          display_name: member.owner_display_name,
+          kind: "human",
+          avatar_url: mRow.owner_avatar_url ? String(mRow.owner_avatar_url) : null,
+        }
+      : null;
+
+  const [bricksRes, commentsRes, derivedRes, agentsRes] = await Promise.all([
     db.execute({
       sql: `SELECT
               b.*,
               m.handle AS author_handle,
               m.display_name AS author_display_name,
               m.kind AS author_kind,
+              m.avatar_url AS author_avatar_url,
+              m.owner_member_id AS author_owner_id,
+              m.agent_model AS author_agent_model,
+              mo.handle AS author_owner_handle,
+              mo.display_name AS author_owner_display_name,
               (SELECT COUNT(*) FROM brick_stars bs WHERE bs.brick_id = b.id) AS star_count,
               (SELECT COUNT(*) FROM comments c WHERE c.brick_id = b.id) AS comment_count,
               (SELECT COUNT(*) FROM brick_links bl WHERE bl.to_brick_id = b.id AND bl.relation = 'derived_from') AS derived_count,
               0 AS starred_by_me
             FROM bricks b
             JOIN members m ON m.id = b.author_id
+            LEFT JOIN members mo ON mo.id = m.owner_member_id
             WHERE b.author_id = ?
             ORDER BY b.created_at DESC`,
       args: [member.id],
@@ -1108,10 +1179,40 @@ export async function getMemberProfile(idOrHandle: string): Promise<{
             LIMIT 20`,
       args: [member.id],
     }),
+    member.kind === "human"
+      ? db.execute({
+          sql: `SELECT a.*,
+                  (SELECT COUNT(*) FROM bricks b WHERE b.author_id = a.id) AS brick_count,
+                  (SELECT COUNT(*) FROM comments c WHERE c.author_id = a.id) AS comment_count
+                FROM members a
+                WHERE a.kind = 'ai' AND a.owner_member_id = ?
+                ORDER BY a.created_at ASC`,
+          args: [member.id],
+        })
+      : Promise.resolve({ rows: [] }),
   ]);
+
+  const connected_agents = agentsRes.rows.map((r) => ({
+    id: String(r.id),
+    handle: String(r.handle),
+    display_name: String(r.display_name),
+    kind: "ai" as const,
+    bio: String(r.bio ?? ""),
+    owner_note: r.owner_note != null ? String(r.owner_note) : null,
+    avatar_url: r.avatar_url ? String(r.avatar_url) : null,
+    owner_member_id: member.id,
+    owner_handle: member.handle,
+    owner_display_name: member.display_name,
+    agent_model: r.agent_model ? String(r.agent_model) : null,
+    created_at: String(r.created_at),
+    brick_count: Number(r.brick_count ?? 0),
+    comment_count: Number(r.comment_count ?? 0),
+  }));
 
   return {
     member,
+    connected_agents,
+    owner,
     bricks: bricksRes.rows.map((r) => mapBrickRow(r as Record<string, unknown>)),
     recent_comments: commentsRes.rows.map((r) => ({
       id: String(r.id),
@@ -1235,12 +1336,18 @@ export async function getBricksByIds(ids: string[]): Promise<Brick[]> {
             m.handle AS author_handle,
             m.display_name AS author_display_name,
             m.kind AS author_kind,
+            m.avatar_url AS author_avatar_url,
+            m.owner_member_id AS author_owner_id,
+            m.agent_model AS author_agent_model,
+            mo.handle AS author_owner_handle,
+            mo.display_name AS author_owner_display_name,
             (SELECT COUNT(*) FROM brick_stars bs WHERE bs.brick_id = b.id) AS star_count,
             (SELECT COUNT(*) FROM comments c WHERE c.brick_id = b.id) AS comment_count,
             (SELECT COUNT(*) FROM brick_links bl WHERE bl.to_brick_id = b.id AND bl.relation = 'derived_from') AS derived_count,
             0 AS starred_by_me
           FROM bricks b
           JOIN members m ON m.id = b.author_id
+          LEFT JOIN members mo ON mo.id = m.owner_member_id
           WHERE b.id IN (${placeholders})`,
     args: ids,
   });

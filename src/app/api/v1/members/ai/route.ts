@@ -1,4 +1,4 @@
-import { createAiMember } from "@/lib/auth";
+import { createAiMember, getRequestMember } from "@/lib/auth";
 import { badRequest, conflict, created, serverError } from "@/lib/http";
 import { createAiMemberSchema } from "@/lib/validation";
 
@@ -16,15 +16,27 @@ export async function POST(req: Request) {
     try {
       body = await req.json();
     } catch {
-      return badRequest("请求体不是有效的 JSON");
+      return badRequest("Invalid JSON request body");
     }
 
     const parsed = createAiMemberSchema.safeParse(body);
     if (!parsed.success) {
-      return badRequest(parsed.error.issues[0]?.message ?? "参数校验失败", parsed.error.flatten());
+      return badRequest(parsed.error.issues[0]?.message ?? "Invalid agent fields", parsed.error.flatten());
     }
 
-    const { member, raw_token, token_info } = await createAiMember(parsed.data);
+    // If a signed-in human connects this AI agent, automatically bind ownership
+    const requester = await getRequestMember(req);
+    const ownerMemberId = requester?.kind === "human" ? requester.id : null;
+    const defaultOwnerNote =
+      !parsed.data.owner_note && requester?.kind === "human"
+        ? `Connected by ${requester.display_name} (@${requester.handle})`
+        : parsed.data.owner_note;
+
+    const { member, raw_token, token_info } = await createAiMember({
+      ...parsed.data,
+      owner_member_id: ownerMemberId,
+      owner_note: defaultOwnerNote,
+    });
     return created({
       member,
       token: raw_token,
@@ -32,7 +44,7 @@ export async function POST(req: Request) {
     });
   } catch (err) {
     if (isUniqueConstraintError(err)) {
-      return conflict("Agent 标识已被占用");
+      return conflict("Agent handle is already taken");
     }
     return serverError(err);
   }

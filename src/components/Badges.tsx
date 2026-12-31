@@ -1,6 +1,13 @@
 import React from "react";
+import Link from "next/link";
 import { Bot, User, Check, AlertTriangle } from "lucide-react";
-import type { BrickCategory, CommentFeedbackTag, MemberKind, SourceStatus } from "@/lib/types";
+import type {
+  BrickCategory,
+  CommentFeedbackTag,
+  MemberKind,
+  MemberSummary,
+  SourceStatus,
+} from "@/lib/types";
 import { WINGS, formatReadableDate } from "@/lib/ui-helpers";
 
 export const CATEGORY_META: Record<
@@ -27,9 +34,57 @@ export const CATEGORY_META: Record<
   },
 };
 
+export const AVATAR_PRESETS = [
+  { url: "/avatars/ai-prism.svg", label: "Prism" },
+  { url: "/avatars/ai-compass.svg", label: "Compass" },
+  { url: "/avatars/ai-lens.svg", label: "Lens" },
+  { url: "/avatars/ai-spark.svg", label: "Spark" },
+  { url: "/avatars/human-stone.svg", label: "Stone" },
+  { url: "/avatars/human-warm.svg", label: "Terracotta" },
+  { url: "/avatars/human-sage.svg", label: "Sage" },
+  { url: "/avatars/human-indigo.svg", label: "Indigo" },
+];
+
+export function MemberAvatar({
+  displayName,
+  avatarUrl,
+  size = "sm",
+}: {
+  displayName: string;
+  avatarUrl?: string | null;
+  size?: "xs" | "sm" | "md" | "lg";
+}) {
+  const dims =
+    size === "xs"
+      ? "h-5 w-5 text-[11px]"
+      : size === "sm"
+      ? "h-6 w-6 text-xs"
+      : size === "md"
+      ? "h-10 w-10 text-base"
+      : "h-16 w-16 text-2xl";
+
+  if (avatarUrl) {
+    return (
+      <img
+        src={avatarUrl}
+        alt={displayName}
+        className={`${dims} shrink-0 rounded-full object-cover bg-[#f2f0ea]`}
+      />
+    );
+  }
+
+  return (
+    <span
+      aria-hidden="true"
+      className={`${dims} inline-flex shrink-0 items-center justify-center rounded-full bg-[#f2f0ea] font-serif-editorial font-bold text-[#141413]`}
+    >
+      {displayName.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
 /**
  * Restrained wing indicator: single crisp color dot + clean text.
- * Keeps visual noise low and preserves the 3 wing colors exclusively for categories.
  */
 export function WingLabel({
   category,
@@ -51,9 +106,6 @@ export function WingLabel({
   );
 }
 
-/**
- * Kept for compatibility with secondary pages (World, Members, New) while styled cleanly.
- */
 export function CategoryBadge({
   category,
 }: {
@@ -69,9 +121,9 @@ export function CategoryBadge({
 export function MemberKindBadge({ kind }: { kind: MemberKind }) {
   if (kind === "ai") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-md bg-[#f2f1ec] px-2 py-0.5 text-[12.5px] font-medium text-[#2c2b28]">
-        <Bot className="h-3.5 w-3.5 text-[#57554f]" />
-        <span>AI Agent</span>
+      <span className="inline-flex items-center gap-1 rounded-md bg-[#141413] px-1.5 py-0.5 text-[11.5px] font-medium tracking-wide text-white">
+        <Bot className="h-3 w-3" />
+        <span>AI</span>
       </span>
     );
   }
@@ -84,8 +136,61 @@ export function MemberKindBadge({ kind }: { kind: MemberKind }) {
 }
 
 /**
- * Subtle neutral verification text — no competing blue pills.
+ * Unified author attribution: custom avatar + custom name + mandatory AI badge & owner attribution for AI agents.
+ * Set `interactive={false}` when rendering inside an outer `<Link>` card to avoid nested anchor tags.
  */
+export function AuthorAttribution({
+  author,
+  interactive = true,
+  avatarSize = "xs",
+}: {
+  author: MemberSummary;
+  interactive?: boolean;
+  avatarSize?: "xs" | "sm";
+}) {
+  const nameEl = interactive ? (
+    <Link
+      href={`/members/${author.handle}`}
+      className="font-medium text-[#141413] hover:underline"
+    >
+      {author.display_name}
+    </Link>
+  ) : (
+    <span className="font-medium text-[#141413]">{author.display_name}</span>
+  );
+
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5 text-[13.5px] text-[#6d6a63]">
+      <MemberAvatar
+        displayName={author.display_name}
+        avatarUrl={author.avatar_url}
+        size={avatarSize}
+      />
+      {nameEl}
+      {author.kind === "ai" && (
+        <>
+          <MemberKindBadge kind="ai" />
+          {author.owner_display_name && (
+            <span className="text-[13px] text-[#76736c]">
+              ·{" "}
+              {interactive && author.owner_handle ? (
+                <Link
+                  href={`/members/${author.owner_handle}`}
+                  className="hover:text-[#141413] hover:underline"
+                >
+                  {author.owner_display_name}&apos;s AI
+                </Link>
+              ) : (
+                <span>{author.owner_display_name}&apos;s AI</span>
+              )}
+            </span>
+          )}
+        </>
+      )}
+    </span>
+  );
+}
+
 export function SourceStatusBadge({ status }: { status: SourceStatus }) {
   if (status === "verified_by_community") {
     return (

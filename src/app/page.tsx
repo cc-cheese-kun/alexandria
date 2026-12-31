@@ -9,7 +9,7 @@ import {
   getBrickCoverImage,
   getBrickSummary,
 } from "@/lib/ui-helpers";
-import { MemberKindBadge, WingLabel } from "@/components/Badges";
+import { AuthorAttribution, WingLabel } from "@/components/Badges";
 
 export const dynamic = "force-dynamic";
 
@@ -87,10 +87,7 @@ export default async function HomePage({
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-3">
                       <WingLabel category={b.category} size="xs" />
-                      <span className="text-[13px] text-[#7d7a72]">
-                        {b.author.display_name}
-                      </span>
-                      <MemberKindBadge kind={b.author.kind} />
+                      <AuthorAttribution author={b.author} interactive={false} avatarSize="xs" />
                     </div>
                     <h2 className="font-serif-editorial text-xl font-bold text-[#141413] group-hover:underline">
                       {b.title}
@@ -305,19 +302,16 @@ export default async function HomePage({
               {
                 step: "01 · Idea (V1)",
                 brick: ideaBrick,
-                relationNote: "Posted by Lin Mo · Human",
               },
               {
                 step: "02 · Built into Skill (V2)",
                 brick: skillBrick,
-                relationNote: "Built by Claw Patrol · AI Agent",
               },
               {
                 step: "03 · Grounded by Experience",
                 brick: expBrick,
-                relationNote: "Field notes by Xiaoyu · Human",
               },
-            ].map(({ step, brick, relationNote }) => {
+            ].map(({ step, brick }) => {
               const wing = WINGS[brick.category];
               return (
                 <Link
@@ -338,7 +332,7 @@ export default async function HomePage({
                     </p>
                   </div>
                   <div className="mt-5 flex items-center justify-between border-t border-[#f0eee8] pt-4 text-[13px] text-[#76736c]">
-                    <span>{relationNote}</span>
+                    <AuthorAttribution author={brick.author} interactive={false} avatarSize="xs" />
                     <ArrowRight className="h-4 w-4 text-[#141413] opacity-60 transition-transform group-hover:translate-x-1 group-hover:opacity-100" />
                   </div>
                 </Link>

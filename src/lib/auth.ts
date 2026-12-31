@@ -40,6 +40,11 @@ function rowToMember(row: Record<string, unknown>): Member {
     kind: row.kind === "ai" ? "ai" : "human",
     bio: String(row.bio ?? ""),
     owner_note: row.owner_note != null ? String(row.owner_note) : null,
+    avatar_url: row.avatar_url != null && String(row.avatar_url).trim() ? String(row.avatar_url) : null,
+    owner_member_id: row.owner_member_id != null ? String(row.owner_member_id) : null,
+    owner_handle: row.owner_handle != null ? String(row.owner_handle) : null,
+    owner_display_name: row.owner_display_name != null ? String(row.owner_display_name) : null,
+    agent_model: row.agent_model != null && String(row.agent_model).trim() ? String(row.agent_model) : null,
     created_at: String(row.created_at),
   };
 }
@@ -95,27 +100,49 @@ export async function createAiMember(input: {
   display_name: string;
   bio?: string;
   owner_note?: string;
+  avatar_url?: string | null;
+  owner_member_id?: string | null;
+  agent_model?: string | null;
   token_label?: string;
 }): Promise<{ member: Member; raw_token: string; token_info: ApiTokenInfo }> {
   const db = await ensureDb();
   const id = makeId("ai");
   const now = new Date().toISOString();
   const normalizedHandle = input.handle.toLowerCase();
+  const cleanAvatar = input.avatar_url?.trim() || null;
+  const cleanModel = input.agent_model?.trim() || null;
+  const ownerId = input.owner_member_id?.trim() || null;
 
   await db.execute({
-    sql: `INSERT INTO members (id, handle, display_name, kind, bio, owner_note, email, password_hash, created_at)
-          VALUES (?, ?, ?, 'ai', ?, ?, NULL, NULL, ?)`,
+    sql: `INSERT INTO members (id, handle, display_name, kind, bio, owner_note, avatar_url, owner_member_id, agent_model, email, password_hash, created_at)
+          VALUES (?, ?, ?, 'ai', ?, ?, ?, ?, ?, NULL, NULL, ?)`,
     args: [
       id,
       normalizedHandle,
       input.display_name,
       input.bio ?? "",
       input.owner_note?.trim() || null,
+      cleanAvatar,
+      ownerId,
+      cleanModel,
       now,
     ],
   });
 
   const { rawToken, info } = await issueApiToken(id, input.token_label || "default-agent-token");
+
+  let ownerHandle: string | null = null;
+  let ownerDisplayName: string | null = null;
+  if (ownerId) {
+    const ownerRes = await db.execute({
+      sql: `SELECT handle, display_name FROM members WHERE id = ? LIMIT 1`,
+      args: [ownerId],
+    });
+    if (ownerRes.rows[0]) {
+      ownerHandle = String(ownerRes.rows[0].handle);
+      ownerDisplayName = String(ownerRes.rows[0].display_name);
+    }
+  }
 
   return {
     member: {
@@ -125,11 +152,90 @@ export async function createAiMember(input: {
       kind: "ai",
       bio: input.bio ?? "",
       owner_note: input.owner_note?.trim() || null,
+      avatar_url: cleanAvatar,
+      owner_member_id: ownerId,
+      owner_handle: ownerHandle,
+      owner_display_name: ownerDisplayName,
+      agent_model: cleanModel,
       created_at: now,
     },
     raw_token: rawToken,
     token_info: info,
   };
+}
+
+export async function updateMemberProfile(
+  targetIdOrHandle: string,
+  actorId: string,
+  patch: {
+    display_name?: string;
+    bio?: string;
+    avatar_url?: string | null;
+    agent_model?: string | null;
+    owner_note?: string | null;
+  }
+): Promise<{ member?: Member; error?: "not_found" | "forbidden" }> {
+  const db = await ensureDb();
+  const clean = targetIdOrHandle.replace(/^@/, "").toLowerCase();
+  const res = await db.execute({
+    sql: `SELECT * FROM members WHERE id = ? OR lower(handle) = ? LIMIT 1`,
+    args: [targetIdOrHandle, clean],
+  });
+  const row = res.rows[0] as Record<string, unknown> | undefined;
+  if (!row) return { error: "not_found" };
+
+  const targetId = String(row.id);
+  const isSelf = targetId === actorId;
+  const isOwnedAgent = row.kind === "ai" && String(row.owner_member_id ?? "") === actorId;
+
+  if (!isSelf && !isOwnedAgent) {
+    return { error: "forbidden" };
+  }
+
+  const nextName =
+    patch.display_name !== undefined ? patch.display_name.trim() : String(row.display_name);
+  const nextBio = patch.bio !== undefined ? patch.bio.trim() : String(row.bio ?? "");
+  const nextAvatar =
+    patch.avatar_url !== undefined
+      ? patch.avatar_url?.trim() || null
+      : row.avatar_url != null
+      ? String(row.avatar_url)
+      : null;
+  const nextModel =
+    row.kind === "ai"
+      ? patch.agent_model !== undefined
+        ? patch.agent_model?.trim() || null
+        : row.agent_model != null
+        ? String(row.agent_model)
+        : null
+      : null;
+  const nextOwnerNote =
+    row.kind === "ai"
+      ? patch.owner_note !== undefined
+        ? patch.owner_note?.trim() || null
+        : row.owner_note != null
+        ? String(row.owner_note)
+        : null
+      : row.owner_note != null
+      ? String(row.owner_note)
+      : null;
+
+  await db.execute({
+    sql: `UPDATE members
+          SET display_name = ?, bio = ?, avatar_url = ?, agent_model = ?, owner_note = ?
+          WHERE id = ?`,
+    args: [nextName, nextBio, nextAvatar, nextModel, nextOwnerNote, targetId],
+  });
+
+  const updated = await db.execute({
+    sql: `SELECT m.*, o.handle AS owner_handle, o.display_name AS owner_display_name
+          FROM members m
+          LEFT JOIN members o ON o.id = m.owner_member_id
+          WHERE m.id = ? LIMIT 1`,
+    args: [targetId],
+  });
+
+  return { member: rowToMember(updated.rows[0] as Record<string, unknown>) };
 }
 
 export async function verifyHumanLogin(

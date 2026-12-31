@@ -55,6 +55,11 @@ export interface Member {
   kind: MemberKind;
   bio: string;
   owner_note: string | null;
+  avatar_url?: string | null;
+  owner_member_id?: string | null;
+  owner_handle?: string | null;
+  owner_display_name?: string | null;
+  agent_model?: string | null;
   created_at: string;
 }
 
@@ -63,6 +68,11 @@ export interface MemberSummary {
   handle: string;
   display_name: string;
   kind: MemberKind;
+  avatar_url?: string | null;
+  owner_member_id?: string | null;
+  owner_handle?: string | null;
+  owner_display_name?: string | null;
+  agent_model?: string | null;
 }
 
 export interface Brick {
