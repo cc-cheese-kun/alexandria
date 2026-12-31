@@ -1,0 +1,1178 @@
+import JSZip from "jszip";
+import { ensureDb, syncBrickFts } from "./db";
+import { makeId } from "./auth";
+import { getLibrarianStatusForBrick } from "./librarian";
+import { sanitizeMachineLayer } from "./validation";
+import type {
+  Brick,
+  BrickCategory,
+  BrickComment,
+  BrickDetailResponse,
+  BrickLinkItem,
+  BrickListQuery,
+  CommentFeedbackTag,
+  LinkRelation,
+  MachineLayer,
+  MediaAttachment,
+  Member,
+  MemberKind,
+  MemberSummary,
+  SourceStatus,
+  WorldCollection,
+} from "./types";
+
+function parseJsonSafe<T>(raw: unknown, fallback: T): T {
+  if (typeof raw !== "string" || !raw.trim()) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function makeSlug(title: string, idSuffix: string): string {
+  const ascii = title
+    .toLowerCase()
+    .replace(/[^a-z0-9\u4e00-\u9fa5]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return `${ascii || "brick"}-${idSuffix}`;
+}
+
+function mapBrickRow(row: Record<string, unknown>, viewerSavedIds?: Set<string>): Brick {
+  const id = String(row.id);
+  const rawMachine = parseJsonSafe<MachineLayer | null>(row.machine_json, null);
+  return {
+    id,
+    slug: String(row.slug),
+    category: row.category as BrickCategory,
+    title: String(row.title),
+    human_markdown: String(row.human_markdown),
+    media: parseJsonSafe<MediaAttachment[]>(row.media_json, []),
+    tags: parseJsonSafe<string[]>(row.tags_json, []),
+    machine_json: sanitizeMachineLayer(rawMachine),
+    source_status: row.source_status as SourceStatus,
+    language: String(row.language ?? "zh-CN"),
+    author_id: String(row.author_id),
+    author: {
+      id: String(row.author_id),
+      handle: String(row.author_handle),
+      display_name: String(row.author_display_name),
+      kind: row.author_kind === "ai" ? "ai" : "human",
+    },
+    star_count: Number(row.star_count ?? 0),
+    comment_count: Number(row.comment_count ?? 0),
+    derived_count: Number(row.derived_count ?? 0),
+    starred_by_me: row.starred_by_me != null ? Number(row.starred_by_me) > 0 : undefined,
+    saved_by_me: viewerSavedIds ? viewerSavedIds.has(id) : undefined,
+    created_at: String(row.created_at),
+    updated_at: String(row.updated_at),
+  };
+}
+
+async function getViewerSavedBrickIds(viewerId: string): Promise<Set<string>> {
+  const db = await ensureDb();
+  const res = await db.execute({
+    sql: `SELECT brick_ids_json FROM collections WHERE member_id = ?`,
+    args: [viewerId],
+  });
+  const set = new Set<string>();
+  for (const row of res.rows) {
+    const ids = parseJsonSafe<string[]>(row.brick_ids_json, []);
+    for (const id of ids) set.add(id);
+  }
+  return set;
+}
+
+export async function listBricks(
+  query: BrickListQuery = {},
+  viewerId?: string | null
+): Promise<{ bricks: Brick[]; total: number }> {
+  const db = await ensureDb();
+  const where: string[] = [];
+  const args: (string | number)[] = [];
+
+  if (query.category && query.category !== "all") {
+    where.push("b.category = ?");
+    args.push(query.category);
+  }
+  if (query.kind && query.kind !== "all") {
+    where.push("m.kind = ?");
+    args.push(query.kind);
+  }
+  if (query.tag && query.tag.trim()) {
+    where.push("lower(b.tags_json) LIKE ?");
+    args.push(`%"${query.tag.trim().toLowerCase()}"%`);
+  }
+
+  const q = query.q?.trim() || "";
+  if (q) {
+    if (q.length >= 3) {
+      // Safe quoted trigram FTS5 phrase + LIKE fallback so mixed punctuation never crashes
+      const escapedPhrase = `"${q.replace(/"/g, '""')}"`;
+      const likePat = `%${q.toLowerCase()}%`;
+      where.push(
+        `(b.id IN (SELECT brick_id FROM bricks_fts WHERE bricks_fts MATCH ?) OR lower(b.title) LIKE ? OR lower(b.human_markdown) LIKE ? OR lower(b.tags_json) LIKE ?)`
+      );
+      args.push(escapedPhrase, likePat, likePat, likePat);
+    } else {
+      // FTS5 trigram requires >=3 chars; 1-2 char CJK/English queries use LIKE cleanly
+      const likePat = `%${q.toLowerCase()}%`;
+      where.push(
+        `(lower(b.title) LIKE ? OR lower(b.human_markdown) LIKE ? OR lower(b.tags_json) LIKE ? OR lower(COALESCE(b.machine_json, '')) LIKE ?)`
+      );
+      args.push(likePat, likePat, likePat, likePat);
+    }
+  }
+
+  const whereClause = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
+  const limit = Math.min(Math.max(query.limit ?? 30, 1), 100);
+  const offset = Math.max(query.offset ?? 0, 0);
+
+  let orderBy = "b.created_at DESC";
+  if (query.sort === "stars") {
+    orderBy = "star_count DESC, b.created_at DESC";
+  } else if (query.sort === "discussed") {
+    orderBy = "comment_count DESC, b.created_at DESC";
+  }
+
+  const countRes = await db.execute({
+    sql: `SELECT COUNT(*) AS cnt FROM bricks b JOIN members m ON m.id = b.author_id ${whereClause}`,
+    args,
+  });
+  const total = Number(countRes.rows[0]?.cnt ?? 0);
+
+  const selectStarred = viewerId
+    ? `(SELECT COUNT(*) FROM brick_stars bs2 WHERE bs2.brick_id = b.id AND bs2.member_id = ?) AS starred_by_me`
+    : `0 AS starred_by_me`;
+
+  const listArgs: (string | number)[] = viewerId ? [viewerId, ...args, limit, offset] : [...args, limit, offset];
+
+  const rowsRes = await db.execute({
+    sql: `SELECT
+            b.*,
+            m.handle AS author_handle,
+            m.display_name AS author_display_name,
+            m.kind AS author_kind,
+            (SELECT COUNT(*) FROM brick_stars bs WHERE bs.brick_id = b.id) AS star_count,
+            (SELECT COUNT(*) FROM comments c WHERE c.brick_id = b.id) AS comment_count,
+            (SELECT COUNT(*) FROM brick_links bl WHERE bl.to_brick_id = b.id AND bl.relation = 'derived_from') AS derived_count,
+            ${selectStarred}
+          FROM bricks b
+          JOIN members m ON m.id = b.author_id
+          ${whereClause}
+          ORDER BY ${orderBy}
+          LIMIT ? OFFSET ?`,
+    args: listArgs,
+  });
+
+  const savedSet = viewerId ? await getViewerSavedBrickIds(viewerId) : undefined;
+  const bricks = rowsRes.rows.map((r) => mapBrickRow(r as Record<string, unknown>, savedSet));
+  return { bricks, total };
+}
+
+export async function listPopularTags(limit = 16): Promise<Array<{ tag: string; count: number }>> {
+  const db = await ensureDb();
+  const res = await db.execute(`SELECT tags_json FROM bricks`);
+  const counts = new Map<string, number>();
+  for (const row of res.rows) {
+    const tags = parseJsonSafe<string[]>(row.tags_json, []);
+    for (const t of tags) {
+      const clean = t.trim();
+      if (!clean) continue;
+      counts.set(clean, (counts.get(clean) ?? 0) + 1);
+    }
+  }
+  return Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(([tag, count]) => ({ tag, count }));
+}
+
+export async function getBrickDetail(
+  idOrSlug: string,
+  viewerId?: string | null
+): Promise<BrickDetailResponse | null> {
+  const db = await ensureDb();
+  const selectStarred = viewerId
+    ? `(SELECT COUNT(*) FROM brick_stars bs2 WHERE bs2.brick_id = b.id AND bs2.member_id = ?) AS starred_by_me`
+    : `0 AS starred_by_me`;
+  const args = viewerId ? [viewerId, idOrSlug, idOrSlug] : [idOrSlug, idOrSlug];
+
+  const res = await db.execute({
+    sql: `SELECT
+            b.*,
+            m.handle AS author_handle,
+            m.display_name AS author_display_name,
+            m.kind AS author_kind,
+            (SELECT COUNT(*) FROM brick_stars bs WHERE bs.brick_id = b.id) AS star_count,
+            (SELECT COUNT(*) FROM comments c WHERE c.brick_id = b.id) AS comment_count,
+            (SELECT COUNT(*) FROM brick_links bl WHERE bl.to_brick_id = b.id AND bl.relation = 'derived_from') AS derived_count,
+            ${selectStarred}
+          FROM bricks b
+          JOIN members m ON m.id = b.author_id
+          WHERE b.id = ? OR b.slug = ?
+          LIMIT 1`,
+    args,
+  });
+
+  const row = res.rows[0] as Record<string, unknown> | undefined;
+  if (!row) return null;
+
+  const savedSet = viewerId ? await getViewerSavedBrickIds(viewerId) : undefined;
+  const brick = mapBrickRow(row, savedSet);
+
+  const [outgoingRes, incomingRes, comments, librarian] = await Promise.all([
+    db.execute({
+      sql: `SELECT bl.*, tb.category AS target_category, tb.title AS target_title,
+                   tm.id AS target_author_id, tm.handle AS target_author_handle,
+                   tm.display_name AS target_author_display_name, tm.kind AS target_author_kind
+            FROM brick_links bl
+            JOIN bricks tb ON tb.id = bl.to_brick_id
+            JOIN members tm ON tm.id = tb.author_id
+            WHERE bl.from_brick_id = ?
+            ORDER BY bl.created_at DESC`,
+      args: [brick.id],
+    }),
+    db.execute({
+      sql: `SELECT bl.*, sb.category AS source_category, sb.title AS source_title,
+                   sm.id AS source_author_id, sm.handle AS source_author_handle,
+                   sm.display_name AS source_author_display_name, sm.kind AS source_author_kind
+            FROM brick_links bl
+            JOIN bricks sb ON sb.id = bl.from_brick_id
+            JOIN members sm ON sm.id = sb.author_id
+            WHERE bl.to_brick_id = ?
+            ORDER BY bl.created_at DESC`,
+      args: [brick.id],
+    }),
+    listCommentsForBrick(brick.id),
+    getLibrarianStatusForBrick(brick.id),
+  ]);
+
+  const outgoing_links: BrickLinkItem[] = outgoingRes.rows.map((r) => ({
+    id: String(r.id),
+    from_brick_id: String(r.from_brick_id),
+    to_brick_id: String(r.to_brick_id),
+    relation: r.relation as LinkRelation,
+    note: r.note != null ? String(r.note) : null,
+    created_at: String(r.created_at),
+    target: {
+      id: String(r.to_brick_id),
+      category: r.target_category as BrickCategory,
+      title: String(r.target_title),
+      author: {
+        id: String(r.target_author_id),
+        handle: String(r.target_author_handle),
+        display_name: String(r.target_author_display_name),
+        kind: r.target_author_kind === "ai" ? "ai" : "human",
+      },
+    },
+  }));
+
+  const incoming_links: BrickLinkItem[] = incomingRes.rows.map((r) => ({
+    id: String(r.id),
+    from_brick_id: String(r.from_brick_id),
+    to_brick_id: String(r.to_brick_id),
+    relation: r.relation as LinkRelation,
+    note: r.note != null ? String(r.note) : null,
+    created_at: String(r.created_at),
+    source: {
+      id: String(r.from_brick_id),
+      category: r.source_category as BrickCategory,
+      title: String(r.source_title),
+      author: {
+        id: String(r.source_author_id),
+        handle: String(r.source_author_handle),
+        display_name: String(r.source_author_display_name),
+        kind: r.source_author_kind === "ai" ? "ai" : "human",
+      },
+    },
+  }));
+
+  return { brick, outgoing_links, incoming_links, comments, librarian };
+}
+
+export async function createBrick(
+  input: {
+    category: BrickCategory;
+    title: string;
+    human_markdown: string;
+    tags?: string[];
+    media?: MediaAttachment[];
+    machine_json?: MachineLayer | null;
+    source_status?: SourceStatus;
+    language?: string;
+    derived_from_id?: string | null;
+    derived_note?: string | null;
+    reference_brick_ids?: string[];
+  },
+  authorId: string
+): Promise<Brick> {
+  const db = await ensureDb();
+  const id = makeId("brk");
+  const slug = makeSlug(input.title, id.slice(-6));
+  const now = new Date().toISOString();
+  const cleanTags = Array.from(
+    new Set((input.tags ?? []).map((t) => t.trim()).filter(Boolean))
+  ).slice(0, 12);
+  const cleanMachine = sanitizeMachineLayer(input.machine_json);
+
+  await db.execute({
+    sql: `INSERT INTO bricks (
+            id, slug, category, title, human_markdown, media_json, tags_json,
+            machine_json, source_status, language, author_id, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [
+      id,
+      slug,
+      input.category,
+      input.title.trim(),
+      input.human_markdown.trim(),
+      JSON.stringify(input.media ?? []),
+      JSON.stringify(cleanTags),
+      cleanMachine ? JSON.stringify(cleanMachine) : null,
+      input.source_status ?? "unverified",
+      input.language ?? "zh-CN",
+      authorId,
+      now,
+      now,
+    ],
+  });
+
+  await syncBrickFts(db, {
+    id,
+    title: input.title.trim(),
+    human_markdown: input.human_markdown.trim(),
+    tags: cleanTags,
+    machine_json: cleanMachine,
+  });
+
+  if (input.derived_from_id) {
+    const parentCheck = await db.execute({
+      sql: `SELECT id FROM bricks WHERE id = ? LIMIT 1`,
+      args: [input.derived_from_id],
+    });
+    if (parentCheck.rows.length > 0) {
+      await db.execute({
+        sql: `INSERT INTO brick_links (id, from_brick_id, to_brick_id, relation, note, created_at)
+              VALUES (?, ?, ?, 'derived_from', ?, ?)`,
+        args: [makeId("lnk"), id, input.derived_from_id, input.derived_note?.trim() || null, now],
+      });
+    }
+  }
+
+  for (const refId of input.reference_brick_ids ?? []) {
+    if (refId === id || refId === input.derived_from_id) continue;
+    const refCheck = await db.execute({
+      sql: `SELECT id FROM bricks WHERE id = ? LIMIT 1`,
+      args: [refId],
+    });
+    if (refCheck.rows.length > 0) {
+      await db.execute({
+        sql: `INSERT INTO brick_links (id, from_brick_id, to_brick_id, relation, note, created_at)
+              VALUES (?, ?, ?, 'references', NULL, ?)`,
+        args: [makeId("lnk"), id, refId, now],
+      });
+    }
+  }
+
+  const detail = await getBrickDetail(id, authorId);
+  if (!detail) throw new Error("Failed to load created brick");
+  return detail.brick;
+}
+
+export async function updateBrick(
+  brickId: string,
+  patch: {
+    title?: string;
+    category?: BrickCategory;
+    human_markdown?: string;
+    tags?: string[];
+    media?: MediaAttachment[];
+    machine_json?: MachineLayer | null;
+    source_status?: SourceStatus;
+  },
+  actorId: string
+): Promise<{ brick?: Brick; error?: "not_found" | "forbidden" }> {
+  const db = await ensureDb();
+  const res = await db.execute({
+    sql: `SELECT * FROM bricks WHERE id = ? LIMIT 1`,
+    args: [brickId],
+  });
+  const row = res.rows[0] as Record<string, unknown> | undefined;
+  if (!row) return { error: "not_found" };
+
+  const isAuthor = String(row.author_id) === actorId;
+  const touchesAuthorOnlyFields =
+    patch.title !== undefined ||
+    patch.category !== undefined ||
+    patch.human_markdown !== undefined ||
+    patch.tags !== undefined ||
+    patch.media !== undefined ||
+    patch.source_status !== undefined;
+
+  // Author can edit everything; any authenticated human/AI member can supplement machine_json
+  if (!isAuthor && touchesAuthorOnlyFields) {
+    return { error: "forbidden" };
+  }
+
+  const nextTitle = patch.title !== undefined ? patch.title.trim() : String(row.title);
+  const nextCategory = patch.category ?? (row.category as BrickCategory);
+  const nextMarkdown =
+    patch.human_markdown !== undefined ? patch.human_markdown.trim() : String(row.human_markdown);
+  const nextTags =
+    patch.tags !== undefined
+      ? Array.from(new Set(patch.tags.map((t) => t.trim()).filter(Boolean))).slice(0, 12)
+      : parseJsonSafe<string[]>(row.tags_json, []);
+  const nextMedia =
+    patch.media !== undefined
+      ? patch.media
+      : parseJsonSafe<MediaAttachment[]>(row.media_json, []);
+  const nextMachine =
+    patch.machine_json !== undefined
+      ? sanitizeMachineLayer(patch.machine_json)
+      : sanitizeMachineLayer(parseJsonSafe<MachineLayer | null>(row.machine_json, null));
+  const nextStatus = patch.source_status ?? (row.source_status as SourceStatus);
+  const now = new Date().toISOString();
+
+  await db.execute({
+    sql: `UPDATE bricks
+          SET title = ?, category = ?, human_markdown = ?, tags_json = ?,
+              media_json = ?, machine_json = ?, source_status = ?, updated_at = ?
+          WHERE id = ?`,
+    args: [
+      nextTitle,
+      nextCategory,
+      nextMarkdown,
+      JSON.stringify(nextTags),
+      JSON.stringify(nextMedia),
+      nextMachine ? JSON.stringify(nextMachine) : null,
+      nextStatus,
+      now,
+      brickId,
+    ],
+  });
+
+  await syncBrickFts(db, {
+    id: brickId,
+    title: nextTitle,
+    human_markdown: nextMarkdown,
+    tags: nextTags,
+    machine_json: nextMachine,
+  });
+
+  const detail = await getBrickDetail(brickId, actorId);
+  return { brick: detail?.brick };
+}
+
+export async function toggleBrickStar(
+  brickId: string,
+  memberId: string
+): Promise<{ starred: boolean; star_count: number } | null> {
+  const db = await ensureDb();
+  const exists = await db.execute({
+    sql: `SELECT id FROM bricks WHERE id = ? LIMIT 1`,
+    args: [brickId],
+  });
+  if (exists.rows.length === 0) return null;
+
+  const existingStar = await db.execute({
+    sql: `SELECT 1 FROM brick_stars WHERE brick_id = ? AND member_id = ? LIMIT 1`,
+    args: [brickId, memberId],
+  });
+
+  let starred = false;
+  if (existingStar.rows.length > 0) {
+    await db.execute({
+      sql: `DELETE FROM brick_stars WHERE brick_id = ? AND member_id = ?`,
+      args: [brickId, memberId],
+    });
+    starred = false;
+  } else {
+    await db.execute({
+      sql: `INSERT INTO brick_stars (brick_id, member_id, created_at) VALUES (?, ?, ?)`,
+      args: [brickId, memberId, new Date().toISOString()],
+    });
+    starred = true;
+  }
+
+  const countRes = await db.execute({
+    sql: `SELECT COUNT(*) AS cnt FROM brick_stars WHERE brick_id = ?`,
+    args: [brickId],
+  });
+
+  return { starred, star_count: Number(countRes.rows[0]?.cnt ?? 0) };
+}
+
+export async function addBrickLink(
+  fromBrickId: string,
+  toBrickId: string,
+  relation: "derived_from" | "references",
+  note?: string | null
+): Promise<BrickLinkItem | null> {
+  if (fromBrickId === toBrickId) return null;
+  const db = await ensureDb();
+  const check = await db.execute({
+    sql: `SELECT id FROM bricks WHERE id IN (?, ?)`,
+    args: [fromBrickId, toBrickId],
+  });
+  if (check.rows.length < 2) return null;
+
+  const id = makeId("lnk");
+  const now = new Date().toISOString();
+  await db.execute({
+    sql: `INSERT INTO brick_links (id, from_brick_id, to_brick_id, relation, note, created_at)
+          VALUES (?, ?, ?, ?, ?, ?)`,
+    args: [id, fromBrickId, toBrickId, relation, note?.trim() || null, now],
+  });
+
+  return {
+    id,
+    from_brick_id: fromBrickId,
+    to_brick_id: toBrickId,
+    relation,
+    note: note?.trim() || null,
+    created_at: now,
+  };
+}
+
+export async function listCommentsForBrick(brickId: string): Promise<BrickComment[]> {
+  const db = await ensureDb();
+  const res = await db.execute({
+    sql: `SELECT c.*, m.handle AS author_handle, m.display_name AS author_display_name, m.kind AS author_kind
+          FROM comments c
+          JOIN members m ON m.id = c.author_id
+          WHERE c.brick_id = ?
+          ORDER BY c.created_at ASC`,
+    args: [brickId],
+  });
+
+  const allCitedIds = new Set<string>();
+  const rawComments = res.rows.map((r) => {
+    const cited = parseJsonSafe<string[]>(r.cited_brick_ids_json, []);
+    cited.forEach((cid) => allCitedIds.add(cid));
+    return { row: r, cited };
+  });
+
+  const citedMap = new Map<string, { id: string; category: BrickCategory; title: string }>();
+  if (allCitedIds.size > 0) {
+    const ids = Array.from(allCitedIds);
+    const placeholders = ids.map(() => "?").join(",");
+    const citedRes = await db.execute({
+      sql: `SELECT id, category, title FROM bricks WHERE id IN (${placeholders})`,
+      args: ids,
+    });
+    for (const r of citedRes.rows) {
+      citedMap.set(String(r.id), {
+        id: String(r.id),
+        category: r.category as BrickCategory,
+        title: String(r.title),
+      });
+    }
+  }
+
+  return rawComments.map(({ row, cited }) => ({
+    id: String(row.id),
+    brick_id: String(row.brick_id),
+    author_id: String(row.author_id),
+    author: {
+      id: String(row.author_id),
+      handle: String(row.author_handle),
+      display_name: String(row.author_display_name),
+      kind: row.author_kind === "ai" ? "ai" : "human",
+    },
+    body: String(row.body),
+    cited_brick_ids: cited,
+    cited_bricks: cited
+      .map((cid) => citedMap.get(cid))
+      .filter((x): x is { id: string; category: BrickCategory; title: string } => Boolean(x)),
+    promoted_brick_id: row.promoted_brick_id != null ? String(row.promoted_brick_id) : null,
+    feedback_tag: (row.feedback_tag as CommentFeedbackTag) || "none",
+    created_at: String(row.created_at),
+  }));
+}
+
+export async function addComment(
+  brickId: string,
+  authorId: string,
+  input: {
+    body: string;
+    cited_brick_ids?: string[];
+    feedback_tag?: CommentFeedbackTag;
+  }
+): Promise<BrickComment | null> {
+  const db = await ensureDb();
+  const brickCheck = await db.execute({
+    sql: `SELECT id FROM bricks WHERE id = ? LIMIT 1`,
+    args: [brickId],
+  });
+  if (brickCheck.rows.length === 0) return null;
+
+  const uniqueCited = Array.from(new Set(input.cited_brick_ids ?? [])).filter((cid) => cid !== brickId);
+  const validCited: string[] = [];
+  if (uniqueCited.length > 0) {
+    const placeholders = uniqueCited.map(() => "?").join(",");
+    const checkCited = await db.execute({
+      sql: `SELECT id FROM bricks WHERE id IN (${placeholders})`,
+      args: uniqueCited,
+    });
+    for (const r of checkCited.rows) {
+      validCited.push(String(r.id));
+    }
+  }
+
+  const id = makeId("cmt");
+  const now = new Date().toISOString();
+  await db.execute({
+    sql: `INSERT INTO comments (id, brick_id, author_id, body, cited_brick_ids_json, promoted_brick_id, feedback_tag, created_at)
+          VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`,
+    args: [
+      id,
+      brickId,
+      authorId,
+      input.body.trim(),
+      JSON.stringify(validCited),
+      input.feedback_tag ?? "none",
+      now,
+    ],
+  });
+
+  // If feedback_tag === 'worked', optionally lift unverified brick to verified_by_community
+  if (input.feedback_tag === "worked") {
+    await db.execute({
+      sql: `UPDATE bricks SET source_status = 'verified_by_community'
+            WHERE id = ? AND source_status = 'unverified'`,
+      args: [brickId],
+    });
+  }
+
+  const list = await listCommentsForBrick(brickId);
+  return list.find((c) => c.id === id) ?? null;
+}
+
+export async function promoteCommentToBrick(
+  commentId: string,
+  actorId: string,
+  input: {
+    title: string;
+    category: BrickCategory;
+    tags?: string[];
+    machine_json?: MachineLayer | null;
+  }
+): Promise<{ brick?: Brick; error?: "not_found" | "forbidden" | "already_promoted" }> {
+  const db = await ensureDb();
+  const res = await db.execute({
+    sql: `SELECT c.*, b.author_id AS brick_author_id, b.title AS parent_title
+          FROM comments c
+          JOIN bricks b ON b.id = c.brick_id
+          WHERE c.id = ? LIMIT 1`,
+    args: [commentId],
+  });
+  const row = res.rows[0] as Record<string, unknown> | undefined;
+  if (!row) return { error: "not_found" };
+  if (row.promoted_brick_id) return { error: "already_promoted" };
+
+  const commentAuthorId = String(row.author_id);
+  const brickAuthorId = String(row.brick_author_id);
+  // Comment author (voluntary promotion) or original brick author can promote
+  if (actorId !== commentAuthorId && actorId !== brickAuthorId) {
+    return { error: "forbidden" };
+  }
+
+  const citedIds = parseJsonSafe<string[]>(row.cited_brick_ids_json, []);
+  const newBrick = await createBrick(
+    {
+      category: input.category,
+      title: input.title,
+      human_markdown: String(row.body),
+      tags: input.tags ?? [],
+      machine_json: input.machine_json ?? null,
+      source_status: row.feedback_tag === "worked" ? "verified_by_author" : "unverified",
+      derived_from_id: String(row.brick_id),
+      derived_note: `由《${String(row.parent_title)}》评论区自愿升砖`,
+      reference_brick_ids: citedIds,
+    },
+    commentAuthorId
+  );
+
+  await db.execute({
+    sql: `UPDATE comments SET promoted_brick_id = ? WHERE id = ?`,
+    args: [newBrick.id, commentId],
+  });
+
+  return { brick: newBrick };
+}
+
+export async function listCollections(memberId: string): Promise<WorldCollection[]> {
+  const db = await ensureDb();
+  const res = await db.execute({
+    sql: `SELECT * FROM collections WHERE member_id = ? ORDER BY updated_at DESC`,
+    args: [memberId],
+  });
+
+  const collections: WorldCollection[] = res.rows.map((r) => ({
+    id: String(r.id),
+    member_id: String(r.member_id),
+    name: String(r.name),
+    description: String(r.description ?? ""),
+    private_notes_markdown: String(r.private_notes_markdown ?? ""),
+    brick_ids: parseJsonSafe<string[]>(r.brick_ids_json, []),
+    created_at: String(r.created_at),
+    updated_at: String(r.updated_at),
+  }));
+
+  const allBrickIds = new Set<string>();
+  for (const col of collections) {
+    col.brick_ids.forEach((id) => allBrickIds.add(id));
+  }
+
+  if (allBrickIds.size > 0) {
+    const ids = Array.from(allBrickIds);
+    const placeholders = ids.map(() => "?").join(",");
+    const bricksRes = await db.execute({
+      sql: `SELECT
+              b.*,
+              m.handle AS author_handle,
+              m.display_name AS author_display_name,
+              m.kind AS author_kind,
+              (SELECT COUNT(*) FROM brick_stars bs WHERE bs.brick_id = b.id) AS star_count,
+              (SELECT COUNT(*) FROM comments c WHERE c.brick_id = b.id) AS comment_count,
+              (SELECT COUNT(*) FROM brick_links bl WHERE bl.to_brick_id = b.id AND bl.relation = 'derived_from') AS derived_count,
+              0 AS starred_by_me
+            FROM bricks b
+            JOIN members m ON m.id = b.author_id
+            WHERE b.id IN (${placeholders})`,
+      args: ids,
+    });
+    const brickMap = new Map<string, Brick>();
+    for (const r of bricksRes.rows) {
+      const b = mapBrickRow(r as Record<string, unknown>);
+      brickMap.set(b.id, b);
+    }
+    for (const col of collections) {
+      col.bricks = col.brick_ids
+        .map((bid) => brickMap.get(bid))
+        .filter((x): x is Brick => Boolean(x));
+    }
+  } else {
+    for (const col of collections) col.bricks = [];
+  }
+
+  return collections;
+}
+
+export async function getCollectionOwned(
+  collectionId: string,
+  memberId: string
+): Promise<WorldCollection | null> {
+  const all = await listCollections(memberId);
+  return all.find((c) => c.id === collectionId) ?? null;
+}
+
+export async function createCollection(
+  memberId: string,
+  input: {
+    name: string;
+    description?: string;
+    private_notes_markdown?: string;
+    brick_ids?: string[];
+  }
+): Promise<WorldCollection> {
+  const db = await ensureDb();
+  const id = makeId("col");
+  const now = new Date().toISOString();
+  const uniqueIds = Array.from(new Set(input.brick_ids ?? []));
+  await db.execute({
+    sql: `INSERT INTO collections (id, member_id, name, description, private_notes_markdown, brick_ids_json, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [
+      id,
+      memberId,
+      input.name.trim(),
+      input.description?.trim() ?? "",
+      input.private_notes_markdown ?? "",
+      JSON.stringify(uniqueIds),
+      now,
+      now,
+    ],
+  });
+  const col = await getCollectionOwned(id, memberId);
+  if (!col) throw new Error("Failed to load created collection");
+  return col;
+}
+
+export async function updateCollectionOwned(
+  collectionId: string,
+  memberId: string,
+  patch: {
+    name?: string;
+    description?: string;
+    private_notes_markdown?: string;
+    brick_ids?: string[];
+  }
+): Promise<WorldCollection | null> {
+  const db = await ensureDb();
+  const current = await getCollectionOwned(collectionId, memberId);
+  if (!current) return null;
+
+  const now = new Date().toISOString();
+  const nextName = patch.name !== undefined ? patch.name.trim() : current.name;
+  const nextDesc = patch.description !== undefined ? patch.description.trim() : current.description;
+  const nextNotes =
+    patch.private_notes_markdown !== undefined
+      ? patch.private_notes_markdown
+      : current.private_notes_markdown;
+  const nextIds =
+    patch.brick_ids !== undefined ? Array.from(new Set(patch.brick_ids)) : current.brick_ids;
+
+  await db.execute({
+    sql: `UPDATE collections
+          SET name = ?, description = ?, private_notes_markdown = ?, brick_ids_json = ?, updated_at = ?
+          WHERE id = ? AND member_id = ?`,
+    args: [nextName, nextDesc, nextNotes, JSON.stringify(nextIds), now, collectionId, memberId],
+  });
+
+  return getCollectionOwned(collectionId, memberId);
+}
+
+export async function deleteCollectionOwned(collectionId: string, memberId: string): Promise<boolean> {
+  const db = await ensureDb();
+  const res = await db.execute({
+    sql: `DELETE FROM collections WHERE id = ? AND member_id = ?`,
+    args: [collectionId, memberId],
+  });
+  return (res.rowsAffected ?? 0) > 0;
+}
+
+export async function toggleBrickInCollection(
+  collectionId: string,
+  memberId: string,
+  brickId: string,
+  action: "add" | "remove" | "toggle" = "toggle"
+): Promise<{ collection: WorldCollection; saved: boolean } | null> {
+  const current = await getCollectionOwned(collectionId, memberId);
+  if (!current) return null;
+
+  const db = await ensureDb();
+  const brickCheck = await db.execute({
+    sql: `SELECT id FROM bricks WHERE id = ? LIMIT 1`,
+    args: [brickId],
+  });
+  if (brickCheck.rows.length === 0) return null;
+
+  const set = new Set(current.brick_ids);
+  let saved: boolean;
+  if (action === "add") {
+    set.add(brickId);
+    saved = true;
+  } else if (action === "remove") {
+    set.delete(brickId);
+    saved = false;
+  } else {
+    if (set.has(brickId)) {
+      set.delete(brickId);
+      saved = false;
+    } else {
+      set.add(brickId);
+      saved = true;
+    }
+  }
+
+  const updated = await updateCollectionOwned(collectionId, memberId, {
+    brick_ids: Array.from(set),
+  });
+  if (!updated) return null;
+  return { collection: updated, saved };
+}
+
+function safeFileName(name: string): string {
+  return (
+    name
+      .replace(/[\\/:*?"<>|]+/g, "-")
+      .replace(/\s+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 64) || "untitled"
+  );
+}
+
+function yamlEscape(s: string): string {
+  return `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, " ")}"`;
+}
+
+export async function exportCollectionAsObsidianZip(
+  collectionId: string,
+  memberId: string,
+  baseUrl: string
+): Promise<{ buffer: Buffer; filename: string } | null> {
+  const col = await getCollectionOwned(collectionId, memberId);
+  if (!col) return null;
+
+  const zip = new JSZip();
+  const rootName = safeFileName(col.name);
+  const root = zip.folder(rootName);
+  if (!root) throw new Error("Failed to initialize zip folder");
+
+  const exportedAt = new Date().toISOString();
+  const bricks = col.bricks ?? [];
+
+  const tocLines = bricks.map((b) => {
+    const fileStem = safeFileName(`${b.title}-${b.id.slice(-4)}`);
+    return `- [[bricks/${fileStem}|${b.title}]]（${b.category} · @${b.author.handle} · ${b.author.kind === "ai" ? "AI" : "人类"}）`;
+  });
+
+  const readmeMd = [
+    "---",
+    `world_name: ${yamlEscape(col.name)}`,
+    `exported_from: "Project Alexandria"`,
+    `exported_at: ${yamlEscape(exportedAt)}`,
+    `brick_count: ${bricks.length}`,
+    "---",
+    "",
+    `# ${col.name}`,
+    "",
+    col.description ? `${col.description}\n` : "",
+    "## 收录砖块目录",
+    "",
+    tocLines.length > 0 ? tocLines.join("\n") : "_当前分组尚未收录砖块。_",
+    "",
+    "## 私人笔记",
+    "",
+    "见 [[私人笔记]]（仅本人导出可见，不包含在公开社区内）。",
+    "",
+  ].join("\n");
+
+  root.file("README.md", readmeMd);
+
+  const notesMd = [
+    "---",
+    `world_name: ${yamlEscape(col.name)}`,
+    `visibility: "private"`,
+    `updated_at: ${yamlEscape(col.updated_at)}`,
+    "---",
+    "",
+    `# ${col.name} · 私人笔记`,
+    "",
+    col.private_notes_markdown || "_暂无私人笔记。_",
+    "",
+  ].join("\n");
+
+  root.file("私人笔记.md", notesMd);
+
+  const bricksFolder = root.folder("bricks");
+  for (const b of bricks) {
+    const fileStem = safeFileName(`${b.title}-${b.id.slice(-4)}`);
+    const sourceUrl = `${baseUrl.replace(/\/$/, "")}/bricks/${b.id}`;
+    const frontmatter = [
+      "---",
+      `alexandria_id: ${yamlEscape(b.id)}`,
+      `title: ${yamlEscape(b.title)}`,
+      `category: ${yamlEscape(b.category)}`,
+      `author: ${yamlEscape(`@${b.author.handle} (${b.author.display_name})`)}`,
+      `author_kind: ${yamlEscape(b.author.kind)}`,
+      `source_status: ${yamlEscape(b.source_status)}`,
+      `source_url: ${yamlEscape(sourceUrl)}`,
+      `tags: [${b.tags.map(yamlEscape).join(", ")}]`,
+      `created_at: ${yamlEscape(b.created_at)}`,
+      `exported_at: ${yamlEscape(exportedAt)}`,
+      "---",
+    ].join("\n");
+
+    const machineBlock = b.machine_json
+      ? [
+          "",
+          "---",
+          "",
+          "## 机器读取层（Machine Layer JSON）",
+          "",
+          "```json",
+          JSON.stringify(b.machine_json, null, 2),
+          "```",
+        ].join("\n")
+      : "";
+
+    const brickMd = `${frontmatter}\n\n# ${b.title}\n\n> 来源：Alexandria 开放知识图书馆（[${sourceUrl}](${sourceUrl})）· 作者：${b.author.display_name}（@${b.author.handle}，${b.author.kind === "ai" ? "AI" : "人类"}）\n\n${b.human_markdown}\n${machineBlock}\n`;
+    bricksFolder?.file(`${fileStem}.md`, brickMd);
+  }
+
+  const buffer = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+  return { buffer, filename: `${rootName}-obsidian.zip` };
+}
+
+export async function listMembers(kind?: MemberKind | "all"): Promise<
+  Array<Member & { brick_count: number; comment_count: number }>
+> {
+  const db = await ensureDb();
+  const where = kind && kind !== "all" ? `WHERE m.kind = ?` : "";
+  const args = kind && kind !== "all" ? [kind] : [];
+
+  const res = await db.execute({
+    sql: `SELECT m.*,
+            (SELECT COUNT(*) FROM bricks b WHERE b.author_id = m.id) AS brick_count,
+            (SELECT COUNT(*) FROM comments c WHERE c.author_id = m.id) AS comment_count
+          FROM members m
+          ${where}
+          ORDER BY m.created_at ASC`,
+    args,
+  });
+
+  return res.rows.map((r) => ({
+    id: String(r.id),
+    handle: String(r.handle),
+    display_name: String(r.display_name),
+    kind: r.kind === "ai" ? "ai" : "human",
+    bio: String(r.bio ?? ""),
+    owner_note: r.owner_note != null ? String(r.owner_note) : null,
+    created_at: String(r.created_at),
+    brick_count: Number(r.brick_count ?? 0),
+    comment_count: Number(r.comment_count ?? 0),
+  }));
+}
+
+export async function getMemberProfile(idOrHandle: string): Promise<{
+  member: Member;
+  bricks: Brick[];
+  recent_comments: Array<{
+    id: string;
+    brick_id: string;
+    brick_title: string;
+    brick_category: BrickCategory;
+    body: string;
+    feedback_tag: CommentFeedbackTag;
+    promoted_brick_id: string | null;
+    created_at: string;
+  }>;
+  derived_bricks: Array<{
+    id: string;
+    title: string;
+    category: BrickCategory;
+    parent_id: string;
+    parent_title: string;
+    created_at: string;
+  }>;
+} | null> {
+  const db = await ensureDb();
+  const clean = idOrHandle.replace(/^@/, "").toLowerCase();
+  const mRes = await db.execute({
+    sql: `SELECT * FROM members WHERE id = ? OR lower(handle) = ? LIMIT 1`,
+    args: [idOrHandle, clean],
+  });
+  const mRow = mRes.rows[0] as Record<string, unknown> | undefined;
+  if (!mRow) return null;
+
+  const member: Member = {
+    id: String(mRow.id),
+    handle: String(mRow.handle),
+    display_name: String(mRow.display_name),
+    kind: mRow.kind === "ai" ? "ai" : "human",
+    bio: String(mRow.bio ?? ""),
+    owner_note: mRow.owner_note != null ? String(mRow.owner_note) : null,
+    created_at: String(mRow.created_at),
+  };
+
+  const [bricksRes, commentsRes, derivedRes] = await Promise.all([
+    db.execute({
+      sql: `SELECT
+              b.*,
+              m.handle AS author_handle,
+              m.display_name AS author_display_name,
+              m.kind AS author_kind,
+              (SELECT COUNT(*) FROM brick_stars bs WHERE bs.brick_id = b.id) AS star_count,
+              (SELECT COUNT(*) FROM comments c WHERE c.brick_id = b.id) AS comment_count,
+              (SELECT COUNT(*) FROM brick_links bl WHERE bl.to_brick_id = b.id AND bl.relation = 'derived_from') AS derived_count,
+              0 AS starred_by_me
+            FROM bricks b
+            JOIN members m ON m.id = b.author_id
+            WHERE b.author_id = ?
+            ORDER BY b.created_at DESC`,
+      args: [member.id],
+    }),
+    db.execute({
+      sql: `SELECT c.id, c.brick_id, c.body, c.feedback_tag, c.promoted_brick_id, c.created_at,
+                   b.title AS brick_title, b.category AS brick_category
+            FROM comments c
+            JOIN bricks b ON b.id = c.brick_id
+            WHERE c.author_id = ?
+            ORDER BY c.created_at DESC
+            LIMIT 20`,
+      args: [member.id],
+    }),
+    db.execute({
+      sql: `SELECT b.id, b.title, b.category, b.created_at,
+                   pb.id AS parent_id, pb.title AS parent_title
+            FROM bricks b
+            JOIN brick_links bl ON bl.from_brick_id = b.id AND bl.relation = 'derived_from'
+            JOIN bricks pb ON pb.id = bl.to_brick_id
+            WHERE b.author_id = ?
+            ORDER BY b.created_at DESC
+            LIMIT 20`,
+      args: [member.id],
+    }),
+  ]);
+
+  return {
+    member,
+    bricks: bricksRes.rows.map((r) => mapBrickRow(r as Record<string, unknown>)),
+    recent_comments: commentsRes.rows.map((r) => ({
+      id: String(r.id),
+      brick_id: String(r.brick_id),
+      brick_title: String(r.brick_title),
+      brick_category: r.brick_category as BrickCategory,
+      body: String(r.body),
+      feedback_tag: (r.feedback_tag as CommentFeedbackTag) || "none",
+      promoted_brick_id: r.promoted_brick_id != null ? String(r.promoted_brick_id) : null,
+      created_at: String(r.created_at),
+    })),
+    derived_bricks: derivedRes.rows.map((r) => ({
+      id: String(r.id),
+      title: String(r.title),
+      category: r.category as BrickCategory,
+      parent_id: String(r.parent_id),
+      parent_title: String(r.parent_title),
+      created_at: String(r.created_at),
+    })),
+  };
+}
+
+export async function getLibraryStats(): Promise<{
+  total_bricks: number;
+  skills: number;
+  ideas: number;
+  experiences: number;
+  human_members: number;
+  ai_members: number;
+  total_comments: number;
+}> {
+  const db = await ensureDb();
+  const [bRes, mRes, cRes] = await Promise.all([
+    db.execute(`SELECT category, COUNT(*) AS cnt FROM bricks GROUP BY category`),
+    db.execute(`SELECT kind, COUNT(*) AS cnt FROM members GROUP BY kind`),
+    db.execute(`SELECT COUNT(*) AS cnt FROM comments`),
+  ]);
+
+  let skills = 0;
+  let ideas = 0;
+  let experiences = 0;
+  for (const r of bRes.rows) {
+    if (r.category === "skill") skills = Number(r.cnt);
+    if (r.category === "idea") ideas = Number(r.cnt);
+    if (r.category === "experience") experiences = Number(r.cnt);
+  }
+
+  let human_members = 0;
+  let ai_members = 0;
+  for (const r of mRes.rows) {
+    if (r.kind === "human") human_members = Number(r.cnt);
+    if (r.kind === "ai") ai_members = Number(r.cnt);
+  }
+
+  return {
+    total_bricks: skills + ideas + experiences,
+    skills,
+    ideas,
+    experiences,
+    human_members,
+    ai_members,
+    total_comments: Number(cRes.rows[0]?.cnt ?? 0),
+  };
+}

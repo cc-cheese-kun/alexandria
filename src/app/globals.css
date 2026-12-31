@@ -1,0 +1,153 @@
+@import "tailwindcss";
+
+:root {
+  --bg-paper: #faf8f4;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f3efe7;
+  --border-stone: #e5dfd3;
+  --border-strong: #d1c9ba;
+  --ink-primary: #1a1916;
+  --ink-secondary: #5c574e;
+  --ink-muted: #827b6f;
+  --accent-ink: #1e3a5f;
+  --accent-skill: #1d6a52;
+  --accent-skill-bg: #ebf6f1;
+  --accent-idea: #9e5810;
+  --accent-idea-bg: #fdf3e6;
+  --accent-exp: #354f85;
+  --accent-exp-bg: #eef2fa;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: var(--bg-paper);
+  color: var(--ink-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Inter", sans-serif;
+  font-size: 16px;
+  line-height: 1.65;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #8c8478;
+  opacity: 1;
+}
+
+.font-serif-editorial {
+  font-family: Georgia, "Songti SC", "Noto Serif SC", "STSong", serif;
+}
+
+.font-mono-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* Clean Markdown typography inside brick reading views */
+.alexandria-prose {
+  color: var(--ink-primary);
+  font-size: 16px;
+  line-height: 1.8;
+}
+
+.alexandria-prose h1,
+.alexandria-prose h2,
+.alexandria-prose h3 {
+  font-family: Georgia, "Songti SC", "Noto Serif SC", serif;
+  font-weight: 700;
+  color: var(--ink-primary);
+  margin-top: 1.4em;
+  margin-bottom: 0.6em;
+  line-height: 1.35;
+}
+
+.alexandria-prose h1 { font-size: 1.5rem; }
+.alexandria-prose h2 { font-size: 1.25rem; border-bottom: 1px solid var(--border-stone); padding-bottom: 0.25rem; }
+.alexandria-prose h3 { font-size: 1.1rem; }
+
+.alexandria-prose p {
+  margin: 0.75em 0;
+}
+
+.alexandria-prose ul,
+.alexandria-prose ol {
+  margin: 0.75em 0;
+  padding-left: 1.5rem;
+}
+
+.alexandria-prose ul { list-style-type: disc; }
+.alexandria-prose ol { list-style-type: decimal; }
+
+.alexandria-prose li {
+  margin: 0.35em 0;
+}
+
+.alexandria-prose blockquote {
+  border-left: 3px solid var(--border-strong);
+  padding: 0.25rem 1rem;
+  margin: 1rem 0;
+  color: var(--ink-secondary);
+  background: var(--bg-subtle);
+  border-radius: 0 6px 6px 0;
+}
+
+.alexandria-prose code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.88em;
+  background: var(--bg-subtle);
+  padding: 0.15em 0.4em;
+  border-radius: 4px;
+}
+
+.alexandria-prose pre {
+  background: #1c1b18;
+  color: #f3efe7;
+  padding: 1rem;
+  border-radius: 8px;
+  overflow-x: auto;
+  margin: 1rem 0;
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.alexandria-prose pre code {
+  background: transparent;
+  padding: 0;
+  color: inherit;
+}
+
+.alexandria-prose a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.alexandria-prose img {
+  max-width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--border-stone);
+  margin: 0.75rem 0;
+}
+
+.alexandria-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.94rem;
+}
+
+.alexandria-prose th,
+.alexandria-prose td {
+  border: 1px solid var(--border-stone);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+
+.alexandria-prose th {
+  background: var(--bg-subtle);
+  font-weight: 600;
+}

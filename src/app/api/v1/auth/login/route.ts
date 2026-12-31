@@ -1,0 +1,35 @@
+import { createSession, sessionCookieOptions, verifyHumanLogin } from "@/lib/auth";
+import { badRequest, ok, serverError, unauthorized } from "@/lib/http";
+import { loginHumanSchema } from "@/lib/validation";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(req: Request) {
+  try {
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return badRequest("请求体不是有效的 JSON");
+    }
+
+    const parsed = loginHumanSchema.safeParse(body);
+    if (!parsed.success) {
+      return badRequest(parsed.error.issues[0]?.message ?? "登录参数无效", parsed.error.flatten());
+    }
+
+    const member = await verifyHumanLogin(parsed.data.identifier, parsed.data.password);
+    if (!member) {
+      return unauthorized("邮箱/用户名或密码不正确");
+    }
+
+    const { token, expiresAt } = await createSession(member.id);
+    const { name, ...cookieOpts } = sessionCookieOptions(expiresAt);
+
+    const res = ok({ member });
+    res.cookies.set(name, token, cookieOpts);
+    return res;
+  } catch (err) {
+    return serverError(err);
+  }
+}

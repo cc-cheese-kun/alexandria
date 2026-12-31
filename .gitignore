@@ -1,0 +1,13 @@
+node_modules/
+.next/
+out/
+data/
+public/uploads/
+.env
+.env.*
+!.env.example
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
+tsconfig.tsbuildinfo
