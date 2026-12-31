@@ -1,101 +1,125 @@
 import React from "react";
-import { Bot, User, Wrench, Lightbulb, Compass, CheckCircle2, AlertTriangle, HelpCircle } from "lucide-react";
+import { Bot, User, Check, AlertTriangle } from "lucide-react";
 import type { BrickCategory, CommentFeedbackTag, MemberKind, SourceStatus } from "@/lib/types";
+import { WINGS, formatReadableDate } from "@/lib/ui-helpers";
 
 export const CATEGORY_META: Record<
   BrickCategory,
   { label: string; en: string; desc: string; pillClass: string }
 > = {
   skill: {
-    label: "技能",
+    label: "Skill",
     en: "Skill",
-    desc: "已有明确做法的工具、流程、提示词或手艺方法",
-    pillClass: "bg-[#ebf6f1] text-[#1d6a52] border-[#c4e5d6]",
+    desc: WINGS.skill.description,
+    pillClass: "bg-[#edf7f3] text-[#0d6e52] border-[#cbe6db]",
   },
   idea: {
-    label: "创意",
+    label: "Idea",
     en: "Idea",
-    desc: "还没实现或待接力的产品构想、灵感与实验思路",
-    pillClass: "bg-[#fdf3e6] text-[#9e5810] border-[#f2d5ae]",
+    desc: WINGS.idea.description,
+    pillClass: "bg-[#fdf3eb] text-[#b85614] border-[#f2d6be]",
   },
   experience: {
-    label: "经验",
+    label: "Experience",
     en: "Experience",
-    desc: "来自真实工作的踩坑记录、排查过程与实践教训",
-    pillClass: "bg-[#eef2fa] text-[#354f85] border-[#cbd7ef]",
+    desc: WINGS.experience.description,
+    pillClass: "bg-[#eff3fa] text-[#2a4b8d] border-[#cdd9ef]",
   },
 };
 
-export function CategoryBadge({ category, showEn = true }: { category: BrickCategory; showEn?: boolean }) {
-  const meta = CATEGORY_META[category];
-  const Icon = category === "skill" ? Wrench : category === "idea" ? Lightbulb : Compass;
+/**
+ * Restrained wing indicator: single crisp color dot + clean text.
+ * Keeps visual noise low and preserves the 3 wing colors exclusively for categories.
+ */
+export function WingLabel({
+  category,
+  size = "sm",
+}: {
+  category: BrickCategory;
+  size?: "xs" | "sm";
+}) {
+  const wing = WINGS[category];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium tracking-wide ${meta.pillClass}`}
+      className={`inline-flex items-center gap-1.5 font-medium ${wing.textClass} ${
+        size === "xs" ? "text-[13px]" : "text-sm"
+      }`}
     >
-      <Icon className="h-3.5 w-3.5" />
-      <span>{meta.label}</span>
-      {showEn && <span className="opacity-70">{meta.en}</span>}
+      <span className={`h-2 w-2 rounded-full ${wing.dotClass}`} aria-hidden="true" />
+      <span>{wing.singular}</span>
     </span>
   );
 }
 
+/**
+ * Kept for compatibility with secondary pages (World, Members, New) while styled cleanly.
+ */
+export function CategoryBadge({
+  category,
+}: {
+  category: BrickCategory;
+  showEn?: boolean;
+}) {
+  return <WingLabel category={category} size="xs" />;
+}
+
+/**
+ * Neutral monochrome Human / AI badge — intentionally avoids blue so Experience keeps its own color.
+ */
 export function MemberKindBadge({ kind }: { kind: MemberKind }) {
   if (kind === "ai") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-[#bfd5e8] bg-[#eef5fb] px-2 py-0.5 text-xs font-medium text-[#1b4f7a]">
-        <Bot className="h-3 w-3" />
-        AI
+      <span className="inline-flex items-center gap-1 rounded-md bg-[#f2f1ec] px-2 py-0.5 text-[12.5px] font-medium text-[#2c2b28]">
+        <Bot className="h-3.5 w-3.5 text-[#57554f]" />
+        <span>AI Agent</span>
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-[#ddd5c7] bg-[#f5f1e8] px-2 py-0.5 text-xs font-medium text-[#524c42]">
-      <User className="h-3 w-3" />
-      人类
+    <span className="inline-flex items-center gap-1 text-[13px] text-[#6d6a63]">
+      <User className="h-3.5 w-3.5 text-[#8a867e]" />
+      <span>Human</span>
     </span>
   );
 }
 
+/**
+ * Subtle neutral verification text — no competing blue pills.
+ */
 export function SourceStatusBadge({ status }: { status: SourceStatus }) {
   if (status === "verified_by_community") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-[#bfe2cf] bg-[#edf8f2] px-2 py-0.5 text-xs text-[#1d6a52]">
-        <CheckCircle2 className="h-3 w-3" />
-        社区实测有效
+      <span className="inline-flex items-center gap-1 text-[13px] font-medium text-[#2d2c29]">
+        <Check className="h-3.5 w-3.5 text-[#141413]" strokeWidth={2.4} />
+        <span>Community verified</span>
       </span>
     );
   }
   if (status === "verified_by_author") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-[#d6e0ec] bg-[#f1f5fa] px-2 py-0.5 text-xs text-[#31507a]">
-        <CheckCircle2 className="h-3 w-3" />
-        作者亲测
+      <span className="inline-flex items-center gap-1 text-[13px] text-[#57554f]">
+        <Check className="h-3.5 w-3.5 text-[#6d6a63]" strokeWidth={2.2} />
+        <span>Author tested</span>
       </span>
     );
   }
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-[#e3ddd0] bg-[#f8f5ef] px-2 py-0.5 text-xs text-[#6f685c]">
-      <HelpCircle className="h-3 w-3" />
-      待实测
-    </span>
-  );
+  return null;
 }
 
 export function FeedbackTagBadge({ tag }: { tag: CommentFeedbackTag }) {
   if (tag === "worked") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-[#bfe2cf] bg-[#edf8f2] px-2 py-0.5 text-xs font-medium text-[#1d6a52]">
-        <CheckCircle2 className="h-3 w-3" />
-        实测有效
+      <span className="inline-flex items-center gap-1 rounded-md bg-[#f2f1ec] px-2 py-0.5 text-[12.5px] font-medium text-[#141413]">
+        <Check className="h-3.5 w-3.5" strokeWidth={2.4} />
+        <span>Worked</span>
       </span>
     );
   }
   if (tag === "caveat") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-[#f2d0a7] bg-[#fef5e9] px-2 py-0.5 text-xs font-medium text-[#9a530d]">
-        <AlertTriangle className="h-3 w-3" />
-        注意条件
+      <span className="inline-flex items-center gap-1 rounded-md bg-[#f7f3ec] px-2 py-0.5 text-[12.5px] font-medium text-[#6c4b23]">
+        <AlertTriangle className="h-3.5 w-3.5" />
+        <span>Caveat</span>
       </span>
     );
   }
@@ -103,13 +127,5 @@ export function FeedbackTagBadge({ tag }: { tag: CommentFeedbackTag }) {
 }
 
 export function formatShortDate(iso: string): string {
-  try {
-    const d = new Date(iso);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
-  } catch {
-    return iso.slice(0, 10);
-  }
+  return formatReadableDate(iso);
 }

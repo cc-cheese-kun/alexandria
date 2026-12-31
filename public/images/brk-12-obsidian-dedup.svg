@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <filter id="paper" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.035 0"/>
+    </filter>
+    <filter id="softShadow" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#2c2a27" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+  <rect width="1280" height="720" fill="#F7F6F2"/>
+  <rect width="1280" height="720" filter="url(#paper)"/>
+
+  <!-- Left: Imported Source Reference Cards Drawer -->
+  <g filter="url(#softShadow)" transform="translate(150, 150)">
+    <rect x="0" y="75" width="370" height="330" rx="6" fill="#ECE8DE" stroke="#2A2825" stroke-width="2"/>
+    <!-- Back card -->
+    <rect x="30" y="0" width="310" height="200" rx="4" fill="#FDFCF8" stroke="#2A2825" stroke-width="1.8"/>
+    <circle cx="62" cy="34" r="10" fill="#0D6E52" opacity="0.8"/>
+    <line x1="88" y1="34" x2="290" y2="34" stroke="#2A2825" stroke-width="2" opacity="0.45"/>
+    <!-- Front card -->
+    <rect x="20" y="54" width="330" height="210" rx="4" fill="#FFFFFF" stroke="#2A2825" stroke-width="2"/>
+    <circle cx="54" cy="90" r="12" fill="#0D6E52"/>
+    <path d="M49 90 l3.5 3.5 l7 -7" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+    <rect x="82" y="83" width="160" height="12" rx="3" fill="#2A2825" opacity="0.72"/>
+    <rect x="44" y="126" width="265" height="9" rx="3" fill="#8C867B" opacity="0.38"/>
+    <rect x="44" y="150" width="230" height="9" rx="3" fill="#8C867B" opacity="0.38"/>
+    <rect x="44" y="174" width="190" height="9" rx="3" fill="#8C867B" opacity="0.38"/>
+    <!-- Drawer front lip + brass pull -->
+    <rect x="0" y="235" width="370" height="170" rx="4" fill="#E5E0D4" stroke="#2A2825" stroke-width="2"/>
+    <rect x="142" y="302" width="86" height="16" rx="8" fill="#C9A86A" stroke="#2A2825" stroke-width="1.8"/>
+  </g>
+
+  <!-- Crisp linking thread lines (wikilinks between vault layers) -->
+  <g fill="none" stroke="#0D6E52" stroke-width="2.2" stroke-dasharray="7 6">
+    <path d="M510 265 C600 265, 620 220, 725 220"/>
+    <path d="M510 315 C610 315, 635 375, 725 375"/>
+  </g>
+  <circle cx="510" cy="265" r="5" fill="#0D6E52"/>
+  <circle cx="725" cy="220" r="5" fill="#0D6E52"/>
+  <circle cx="510" cy="315" r="5" fill="#0D6E52"/>
+  <circle cx="725" cy="375" r="5" fill="#0D6E52"/>
+
+  <!-- Right: Separate Personal Linen Notebook -->
+  <g filter="url(#softShadow)" transform="translate(725, 130)">
+    <rect x="0" y="0" width="405" height="445" rx="8" fill="#FAF8F2" stroke="#2A2825" stroke-width="2.2"/>
+    <line x1="36" y1="0" x2="36" y2="445" stroke="#0D6E52" stroke-width="2" opacity="0.4"/>
+    <!-- Abstract handwritten margin strokes -->
+    <path d="M72 90 Q120 82 175 90 T280 88" fill="none" stroke="#2A2825" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M72 140 Q150 134 225 142 T340 138" fill="none" stroke="#6E6960" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M72 176 Q140 172 210 178 T315 174" fill="none" stroke="#6E6960" stroke-width="1.8" stroke-linecap="round"/>
+    <rect x="72" y="210" width="270" height="58" rx="6" fill="#EDF7F3" stroke="#0D6E52" stroke-width="1.5"/>
+    <path d="M94 239 Q160 233 240 241 T318 238" fill="none" stroke="#0D6E52" stroke-width="2" stroke-linecap="round"/>
+    <path d="M72 315 Q165 308 260 316 T340 312" fill="none" stroke="#6E6960" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M72 355 Q135 350 220 358 T295 354" fill="none" stroke="#6E6960" stroke-width="1.8" stroke-linecap="round"/>
+  </g>
+</svg>

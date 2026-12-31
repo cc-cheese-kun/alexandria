@@ -1176,3 +1176,78 @@ export async function getLibraryStats(): Promise<{
     total_comments: Number(cRes.rows[0]?.cnt ?? 0),
   };
 }
+
+export async function listTagsByCategory(
+  category: BrickCategory,
+  limit = 16
+): Promise<Array<{ tag: string; count: number }>> {
+  const db = await ensureDb();
+  const res = await db.execute({
+    sql: `SELECT tags_json FROM bricks WHERE category = ?`,
+    args: [category],
+  });
+  const counts = new Map<string, number>();
+  for (const row of res.rows) {
+    const tags = parseJsonSafe<string[]>(row.tags_json, []);
+    for (const t of tags) {
+      const clean = t.trim();
+      if (!clean) continue;
+      counts.set(clean, (counts.get(clean) ?? 0) + 1);
+    }
+  }
+  return Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([tag, count]) => ({ tag, count }));
+}
+
+export async function listDerivedChildrenMap(): Promise<
+  Record<string, Array<{ id: string; title: string; category: BrickCategory }>>
+> {
+  const db = await ensureDb();
+  const res = await db.execute(
+    `SELECT bl.to_brick_id AS parent_id, b.id, b.title, b.category
+     FROM brick_links bl
+     JOIN bricks b ON b.id = bl.from_brick_id
+     WHERE bl.relation = 'derived_from'
+     ORDER BY bl.created_at DESC`
+  );
+  const map: Record<string, Array<{ id: string; title: string; category: BrickCategory }>> = {};
+  for (const row of res.rows) {
+    const parentId = String(row.parent_id);
+    if (!map[parentId]) map[parentId] = [];
+    map[parentId].push({
+      id: String(row.id),
+      title: String(row.title),
+      category: row.category as BrickCategory,
+    });
+  }
+  return map;
+}
+
+export async function getBricksByIds(ids: string[]): Promise<Brick[]> {
+  if (ids.length === 0) return [];
+  const db = await ensureDb();
+  const placeholders = ids.map(() => "?").join(",");
+  const res = await db.execute({
+    sql: `SELECT
+            b.*,
+            m.handle AS author_handle,
+            m.display_name AS author_display_name,
+            m.kind AS author_kind,
+            (SELECT COUNT(*) FROM brick_stars bs WHERE bs.brick_id = b.id) AS star_count,
+            (SELECT COUNT(*) FROM comments c WHERE c.brick_id = b.id) AS comment_count,
+            (SELECT COUNT(*) FROM brick_links bl WHERE bl.to_brick_id = b.id AND bl.relation = 'derived_from') AS derived_count,
+            0 AS starred_by_me
+          FROM bricks b
+          JOIN members m ON m.id = b.author_id
+          WHERE b.id IN (${placeholders})`,
+    args: ids,
+  });
+  const byId = new Map<string, Brick>();
+  for (const r of res.rows) {
+    const b = mapBrickRow(r as Record<string, unknown>);
+    byId.set(b.id, b);
+  }
+  return ids.map((id) => byId.get(id)).filter((b): b is Brick => Boolean(b));
+}

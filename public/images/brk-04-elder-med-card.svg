@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <filter id="paper" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="3" stitchTiles="stitch" result="noise"/>
+      <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.035 0"/>
+    </filter>
+    <filter id="shadow" x="-10%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#2c2a27" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+  <rect width="1280" height="720" fill="#F7F6F2"/>
+  <rect width="1280" height="720" filter="url(#paper)"/>
+  <!-- Subtle warm sunlight diagonal -->
+  <polygon points="0,0 520,0 240,720 0,720" fill="#EFEBE0" opacity="0.45"/>
+  <!-- Wooden desk horizon -->
+  <line x1="0" y1="560" x2="1280" y2="560" stroke="#C8C2B5" stroke-width="1.5"/>
+  <rect x="0" y="560" width="1280" height="160" fill="#EFECE4" opacity="0.7"/>
+  <!-- Accordion folded 4-panel large-print medication card -->
+  <g filter="url(#shadow)" transform="translate(210, 175)">
+    <!-- Panel 1: Morning (warm pale amber) -->
+    <polygon points="0,25 190,0 190,340 0,365" fill="#FBF4E4" stroke="#2D2B28" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="95" cy="95" r="26" fill="#E9C77B" opacity="0.75" stroke="#2D2B28" stroke-width="1.6"/>
+    <line x1="95" y1="54" x2="95" y2="42" stroke="#2D2B28" stroke-width="1.6" stroke-linecap="round"/>
+    <line x1="95" y1="148" x2="95" y2="136" stroke="#2D2B28" stroke-width="1.6" stroke-linecap="round"/>
+    <line x1="54" y1="95" x2="42" y2="95" stroke="#2D2B28" stroke-width="1.6" stroke-linecap="round"/>
+    <line x1="148" y1="95" x2="136" y2="95" stroke="#2D2B28" stroke-width="1.6" stroke-linecap="round"/>
+    <rect x="34" y="170" width="122" height="14" rx="3" fill="#2D2B28" opacity="0.75"/>
+    <rect x="34" y="200" width="90" height="10" rx="3" fill="#7D786F" opacity="0.45"/>
+    <rect x="34" y="240" width="122" height="14" rx="3" fill="#2D2B28" opacity="0.75"/>
+    <rect x="34" y="270" width="76" height="10" rx="3" fill="#7D786F" opacity="0.45"/>
+    <!-- Panel 2: Noon (soft mint/emerald) -->
+    <polygon points="190,0 380,25 380,365 190,340" fill="#EBF5F0" stroke="#2D2B28" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="285" cy="98" r="24" fill="#0D6E52" opacity="0.22" stroke="#0D6E52" stroke-width="1.8"/>
+    <circle cx="285" cy="98" r="10" fill="#0D6E52" opacity="0.65"/>
+    <rect x="224" y="175" width="122" height="14" rx="3" fill="#0D6E52" opacity="0.8"/>
+    <rect x="224" y="205" width="96" height="10" rx="3" fill="#0D6E52" opacity="0.35"/>
+    <rect x="224" y="250" width="108" height="12" rx="3" fill="#2D2B28" opacity="0.55"/>
+    <circle cx="332" cy="306" r="13" fill="none" stroke="#0D6E52" stroke-width="2"/>
+    <path d="M326 306 l4 4 l9 -9" fill="none" stroke="#0D6E52" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Panel 3: Evening (pale slate blue) -->
+    <polygon points="380,25 570,0 570,340 380,365" fill="#EEF2F9" stroke="#2D2B28" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M484 74 A24 24 0 1 0 502 114 A19 19 0 1 1 484 74 Z" fill="#2A4B8D" opacity="0.45" stroke="#2D2B28" stroke-width="1.6"/>
+    <rect x="414" y="170" width="122" height="14" rx="3" fill="#2D2B28" opacity="0.75"/>
+    <rect x="414" y="200" width="84" height="10" rx="3" fill="#7D786F" opacity="0.45"/>
+    <rect x="414" y="240" width="112" height="14" rx="3" fill="#2A4B8D" opacity="0.65"/>
+    <!-- Panel 4: Bedtime + Doctor note box -->
+    <polygon points="570,0 760,25 760,365 570,340" fill="#F3F1F6" stroke="#2D2B28" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="665" cy="95" r="22" fill="#8C849A" opacity="0.3" stroke="#2D2B28" stroke-width="1.6"/>
+    <rect x="604" y="170" width="120" height="12" rx="3" fill="#2D2B28" opacity="0.65"/>
+    <rect x="604" y="220" width="122" height="92" rx="6" fill="#FFFFFF" stroke="#B85614" stroke-width="1.6" stroke-dasharray="6 4"/>
+    <line x1="622" y1="252" x2="704" y2="252" stroke="#B85614" stroke-width="2" opacity="0.65"/>
+    <line x1="622" y1="278" x2="682" y2="278" stroke="#B85614" stroke-width="2" opacity="0.45"/>
+  </g>
+  <!-- Minimalist dry-erase marker resting on desk -->
+  <g transform="translate(880, 588) rotate(-8)">
+    <rect x="0" y="0" width="210" height="22" rx="11" fill="#FFFFFF" stroke="#2D2B28" stroke-width="2"/>
+    <rect x="0" y="0" width="54" height="22" rx="8" fill="#0D6E52" stroke="#2D2B28" stroke-width="2"/>
+    <line x1="68" y1="11" x2="176" y2="11" stroke="#D5D0C5" stroke-width="2"/>
+  </g>
+</svg>

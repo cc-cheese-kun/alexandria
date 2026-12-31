@@ -1,21 +1,28 @@
 @import "tailwindcss";
 
 :root {
-  --bg-paper: #faf8f4;
-  --bg-surface: #ffffff;
-  --bg-subtle: #f3efe7;
-  --border-stone: #e5dfd3;
-  --border-strong: #d1c9ba;
-  --ink-primary: #1a1916;
-  --ink-secondary: #5c574e;
-  --ink-muted: #827b6f;
-  --accent-ink: #1e3a5f;
-  --accent-skill: #1d6a52;
-  --accent-skill-bg: #ebf6f1;
-  --accent-idea: #9e5810;
-  --accent-idea-bg: #fdf3e6;
-  --accent-exp: #354f85;
-  --accent-exp-bg: #eef2fa;
+  /* Core gallery canvas & ink */
+  --bg-canvas: #ffffff;
+  --bg-subtle: #f7f6f2;
+  --bg-hover: #f1efe9;
+  --border-hairline: #eae8e1;
+  --border-strong: #d5d1c7;
+
+  --ink-primary: #141413;
+  --ink-secondary: #57554f;
+  --ink-muted: #7d7a72;
+
+  /* Primary CTA */
+  --btn-primary: #141413;
+  --btn-primary-hover: #2c2b28;
+
+  /* Three restrained wing identification colors */
+  --wing-skill: #0d6e52;
+  --wing-skill-soft: #edf7f3;
+  --wing-idea: #b85614;
+  --wing-idea-soft: #fdf3eb;
+  --wing-experience: #2a4b8d;
+  --wing-experience-soft: #eff3fa;
 }
 
 * {
@@ -24,94 +31,123 @@
 
 html,
 body {
-  background-color: var(--bg-paper);
+  background-color: var(--bg-canvas);
   color: var(--ink-primary);
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Inter", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Helvetica Neue", "PingFang SC", sans-serif;
   font-size: 16px;
   line-height: 1.65;
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 input::placeholder,
 textarea::placeholder {
-  color: #8c8478;
+  color: #8f8c84;
   opacity: 1;
 }
 
 .font-serif-editorial {
-  font-family: Georgia, "Songti SC", "Noto Serif SC", "STSong", serif;
+  font-family: "Iowan Old Style", "Charter", Georgia, "Songti SC", "Noto Serif SC", serif;
 }
 
 .font-mono-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* Clean Markdown typography inside brick reading views */
+/* Serene editorial typography for reading a brick */
 .alexandria-prose {
-  color: var(--ink-primary);
-  font-size: 16px;
-  line-height: 1.8;
+  color: #1f1e1c;
+  font-size: 1.09375rem; /* 17.5px */
+  line-height: 1.82;
+}
+
+.alexandria-prose > :first-child {
+  margin-top: 0;
 }
 
 .alexandria-prose h1,
 .alexandria-prose h2,
 .alexandria-prose h3 {
-  font-family: Georgia, "Songti SC", "Noto Serif SC", serif;
+  font-family: "Iowan Old Style", "Charter", Georgia, "Songti SC", serif;
   font-weight: 700;
   color: var(--ink-primary);
-  margin-top: 1.4em;
-  margin-bottom: 0.6em;
-  line-height: 1.35;
+  margin-top: 2em;
+  margin-bottom: 0.7em;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
 }
 
-.alexandria-prose h1 { font-size: 1.5rem; }
-.alexandria-prose h2 { font-size: 1.25rem; border-bottom: 1px solid var(--border-stone); padding-bottom: 0.25rem; }
-.alexandria-prose h3 { font-size: 1.1rem; }
+.alexandria-prose h1 {
+  font-size: 1.75rem;
+}
+
+.alexandria-prose h2 {
+  font-size: 1.4rem;
+}
+
+.alexandria-prose h3 {
+  font-size: 1.18rem;
+}
 
 .alexandria-prose p {
-  margin: 0.75em 0;
+  margin: 1.05em 0;
+}
+
+.alexandria-prose strong {
+  color: var(--ink-primary);
+  font-weight: 600;
 }
 
 .alexandria-prose ul,
 .alexandria-prose ol {
-  margin: 0.75em 0;
+  margin: 1.05em 0;
   padding-left: 1.5rem;
 }
 
-.alexandria-prose ul { list-style-type: disc; }
-.alexandria-prose ol { list-style-type: decimal; }
+.alexandria-prose ul {
+  list-style-type: disc;
+}
+
+.alexandria-prose ol {
+  list-style-type: decimal;
+}
 
 .alexandria-prose li {
-  margin: 0.35em 0;
+  margin: 0.55em 0;
+  padding-left: 0.25rem;
+}
+
+.alexandria-prose li::marker {
+  color: #8b877e;
 }
 
 .alexandria-prose blockquote {
-  border-left: 3px solid var(--border-strong);
-  padding: 0.25rem 1rem;
-  margin: 1rem 0;
+  border-left: 2.5px solid #d5d1c7;
+  padding: 0.35rem 1.25rem;
+  margin: 1.4rem 0;
   color: var(--ink-secondary);
-  background: var(--bg-subtle);
-  border-radius: 0 6px 6px 0;
+  font-style: italic;
 }
 
 .alexandria-prose code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.88em;
+  font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.86em;
   background: var(--bg-subtle);
-  padding: 0.15em 0.4em;
-  border-radius: 4px;
+  color: #242320;
+  padding: 0.16em 0.42em;
+  border-radius: 5px;
 }
 
 .alexandria-prose pre {
-  background: #1c1b18;
-  color: #f3efe7;
-  padding: 1rem;
-  border-radius: 8px;
+  background: #181816;
+  color: #f3f1eb;
+  padding: 1.25rem 1.4rem;
+  border-radius: 12px;
   overflow-x: auto;
-  margin: 1rem 0;
-  font-size: 0.88rem;
-  line-height: 1.55;
+  margin: 1.5rem 0;
+  font-size: 0.9rem;
+  line-height: 1.6;
 }
 
 .alexandria-prose pre code {
@@ -121,33 +157,38 @@ textarea::placeholder {
 }
 
 .alexandria-prose a {
-  color: var(--accent-ink);
+  color: var(--ink-primary);
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-color: #c8c3b8;
+  text-underline-offset: 4px;
+  transition: text-decoration-color 150ms ease;
+}
+
+.alexandria-prose a:hover {
+  text-decoration-color: var(--ink-primary);
 }
 
 .alexandria-prose img {
   max-width: 100%;
-  border-radius: 8px;
-  border: 1px solid var(--border-stone);
-  margin: 0.75rem 0;
+  border-radius: 12px;
+  margin: 1.25rem 0;
 }
 
 .alexandria-prose table {
   width: 100%;
   border-collapse: collapse;
-  margin: 1rem 0;
-  font-size: 0.94rem;
+  margin: 1.4rem 0;
+  font-size: 0.95rem;
 }
 
 .alexandria-prose th,
 .alexandria-prose td {
-  border: 1px solid var(--border-stone);
-  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border-hairline);
+  padding: 0.65rem 0.75rem;
   text-align: left;
 }
 
 .alexandria-prose th {
-  background: var(--bg-subtle);
   font-weight: 600;
+  color: var(--ink-primary);
 }

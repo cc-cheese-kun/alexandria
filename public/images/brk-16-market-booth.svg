@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <filter id="paper" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.035 0"/>
+    </filter>
+  </defs>
+  <rect width="1280" height="720" fill="#F7F6F2"/>
+  <rect width="1280" height="720" filter="url(#paper)"/>
+
+  <!-- Warm afternoon sunlight cast across pavement -->
+  <polygon points="880,0 1280,0 1280,720 620,720" fill="#F1EADC" opacity="0.5"/>
+  <!-- Stone courtyard ground -->
+  <rect x="0" y="555" width="1280" height="165" fill="#ECE7DC"/>
+  <line x1="0" y1="555" x2="1280" y2="555" stroke="#2B2926" stroke-width="1.8"/>
+
+  <!-- Market booth structure -->
+  <g transform="translate(215, 110)">
+    <!-- Cast shade under extended canopy -->
+    <polygon points="40,445 780,445 835,495 95,495" fill="#2A4B8D" opacity="0.1"/>
+    <!-- Vertical timber poles -->
+    <line x1="70" y1="125" x2="70" y2="445" stroke="#2B2926" stroke-width="6"/>
+    <line x1="780" y1="125" x2="780" y2="445" stroke="#2B2926" stroke-width="6"/>
+    <!-- Extended striped canvas sunshade awning -->
+    <polygon points="20,130 830,130 770,25 80,25" fill="#FAF8F2" stroke="#2B2926" stroke-width="2.2" stroke-linejoin="round"/>
+    <polygon points="160,130 270,130 245,25 170,25" fill="#2A4B8D" opacity="0.78"/>
+    <polygon points="370,130 480,130 470,25 380,25" fill="#2A4B8D" opacity="0.78"/>
+    <polygon points="580,130 690,130 660,25 585,25" fill="#2A4B8D" opacity="0.78"/>
+    <!-- Scalloped canvas edge -->
+    <rect x="20" y="130" width="810" height="24" fill="#2A4B8D" opacity="0.18" stroke="#2B2926" stroke-width="2"/>
+
+    <!-- Wooden display table tucked safely inside shade -->
+    <rect x="130" y="315" width="590" height="22" fill="#DEC8A8" stroke="#2B2926" stroke-width="2"/>
+    <rect x="155" y="337" width="540" height="108" fill="#EFECE4" stroke="#2B2926" stroke-width="2"/>
+    <!-- Pour-over carafe and handmade ceramics on table -->
+    <rect x="210" y="255" width="44" height="60" rx="6" fill="#FFFFFF" stroke="#2B2926" stroke-width="2"/>
+    <path d="M254 270 C272 270 272 300 254 300" fill="none" stroke="#2B2926" stroke-width="2"/>
+    <ellipse cx="325" cy="295" rx="28" ry="20" fill="#B85614" opacity="0.72" stroke="#2B2926" stroke-width="2"/>
+    <rect x="405" y="245" width="64" height="70" rx="4" fill="#2A4B8D" opacity="0.22" stroke="#2B2926" stroke-width="2"/>
+    <rect x="510" y="268" width="48" height="47" rx="4" fill="#E6D2B5" stroke="#2B2926" stroke-width="2"/>
+    <circle cx="622" cy="285" r="28" fill="#FFFFFF" stroke="#2B2926" stroke-width="2"/>
+    <circle cx="622" cy="285" r="14" fill="#B85614" opacity="0.35"/>
+  </g>
+</svg>

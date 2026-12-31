@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <filter id="paper" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.035 0"/>
+    </filter>
+    <linearGradient id="nightGlass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E325C"/>
+      <stop offset="55%" stop-color="#2A4B8D"/>
+      <stop offset="100%" stop-color="#17233D"/>
+    </linearGradient>
+    <linearGradient id="warmGlint" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F2C88B" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#F5D39E" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#F2C88B" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="#F7F6F2"/>
+  <rect width="1280" height="720" filter="url(#paper)"/>
+
+  <!-- Architectural frame with crisp twilight glass pavilion -->
+  <g transform="translate(200, 100)">
+    <!-- Outer architectural stone frame -->
+    <rect x="0" y="0" width="760" height="470" fill="#ECE9E0" stroke="#282623" stroke-width="2.2"/>
+    <!-- Left glass pane -->
+    <rect x="28" y="28" width="338" height="414" fill="url(#nightGlass)" stroke="#282623" stroke-width="2"/>
+    <!-- Right glass pane -->
+    <rect x="394" y="28" width="338" height="414" fill="url(#nightGlass)" stroke="#282623" stroke-width="2"/>
+    <!-- Crisp diagonal Fresnel reflections -->
+    <polygon points="28,260 270,28 338,28 28,330" fill="#FFFFFF" opacity="0.14"/>
+    <polygon points="150,442 366,226 366,278 202,442" fill="#FFFFFF" opacity="0.09"/>
+    <polygon points="394,195 562,28 624,28 394,258" fill="#FFFFFF" opacity="0.13"/>
+    <!-- Streetlamp warm reflection streaks -->
+    <rect x="70" y="146" width="210" height="6" rx="3" fill="url(#warmGlint)"/>
+    <rect x="130" y="294" width="160" height="4" rx="2" fill="url(#warmGlint)" opacity="0.7"/>
+    <rect x="455" y="210" width="220" height="6" rx="3" fill="url(#warmGlint)"/>
+    <circle cx="510" cy="128" r="14" fill="#F5D39E" opacity="0.78"/>
+    <circle cx="510" cy="128" r="28" fill="#F5D39E" opacity="0.18"/>
+  </g>
+
+  <!-- Minimalist faceted crystal prism on foreground architectural ledge -->
+  <line x1="80" y1="570" x2="1200" y2="570" stroke="#C8C2B5" stroke-width="1.6"/>
+  <g transform="translate(940, 442)">
+    <polygon points="90,0 175,128 5,128" fill="#F7F6F2" stroke="#282623" stroke-width="2.2" stroke-linejoin="round"/>
+    <polygon points="90,0 175,128 118,128" fill="#2A4B8D" opacity="0.22" stroke="#282623" stroke-width="1.5"/>
+    <polygon points="90,0 5,128 64,128" fill="#E3E8F2" opacity="0.7" stroke="#282623" stroke-width="1.5"/>
+    <!-- Subtle refracted light ray -->
+    <polygon points="140,88 260,118 260,128 148,108" fill="#F2C88B" opacity="0.45"/>
+  </g>
+</svg>

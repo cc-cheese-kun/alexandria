@@ -5,19 +5,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
   Bookmark,
-  Braces,
   Check,
   Copy,
-  Edit3,
-  FileText,
   GitFork,
-  Link2,
   MessageSquare,
   Plus,
   Search,
-  Sparkles,
   Star,
   X,
 } from "lucide-react";
@@ -28,60 +24,21 @@ import type {
   BrickComment,
   BrickDetailResponse,
   CommentFeedbackTag,
-  MachineLayer,
   WorldCollection,
 } from "@/lib/types";
+import {
+  WINGS,
+  estimateReadMinutes,
+  formatReadableDate,
+  getBrickCoverImage,
+} from "@/lib/ui-helpers";
 import { useAuth } from "./AuthProvider";
 import {
-  CategoryBadge,
   FeedbackTagBadge,
   MemberKindBadge,
   SourceStatusBadge,
-  formatShortDate,
+  WingLabel,
 } from "./Badges";
-
-function linesToArray(text: string): string[] | undefined {
-  const arr = text
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return arr.length > 0 ? arr : undefined;
-}
-
-function arrayToLines(arr?: string[] | null): string {
-  return Array.isArray(arr) ? arr.join("\n") : "";
-}
-
-function buildMachinePayload(form: {
-  summary: string;
-  when_to_use: string;
-  when_not_to_use: string;
-  inputs: string;
-  expected_outcome: string;
-  steps: string;
-  pitfalls: string;
-  prerequisites: string;
-  references: string;
-}): MachineLayer | null {
-  const out: MachineLayer = {};
-  if (form.summary.trim()) out.summary = form.summary.trim();
-  const wtu = linesToArray(form.when_to_use);
-  if (wtu) out.when_to_use = wtu;
-  const wntu = linesToArray(form.when_not_to_use);
-  if (wntu) out.when_not_to_use = wntu;
-  const inp = linesToArray(form.inputs);
-  if (inp) out.inputs = inp;
-  if (form.expected_outcome.trim()) out.expected_outcome = form.expected_outcome.trim();
-  const stp = linesToArray(form.steps);
-  if (stp) out.steps = stp;
-  const pit = linesToArray(form.pitfalls);
-  if (pit) out.pitfalls = pit;
-  const pre = linesToArray(form.prerequisites);
-  if (pre) out.prerequisites = pre;
-  const refs = linesToArray(form.references);
-  if (refs) out.references = refs;
-  return Object.keys(out).length > 0 ? out : null;
-}
 
 export function BrickDetailClient({ initialData }: { initialData: BrickDetailResponse }) {
   const router = useRouter();
@@ -91,38 +48,20 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
   const [outgoingLinks] = useState(initialData.outgoing_links);
   const [incomingLinks] = useState(initialData.incoming_links);
   const [comments, setComments] = useState<BrickComment[]>(initialData.comments);
-  const [librarian] = useState(initialData.librarian);
 
-  const [viewMode, setViewMode] = useState<"human" | "machine">("human");
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [copiedMd, setCopiedMd] = useState(false);
 
   // Star state
   const [starred, setStarred] = useState<boolean>(Boolean(initialData.brick.starred_by_me));
   const [starCount, setStarCount] = useState<number>(initialData.brick.star_count);
   const [starring, setStarring] = useState(false);
 
-  // Collections ("收入我的世界") modal
+  // Collections ("Save to My World") modal
   const [colOpen, setColOpen] = useState(false);
   const [collections, setCollections] = useState<WorldCollection[]>([]);
   const [colLoading, setColLoading] = useState(false);
   const [colError, setColError] = useState<string | null>(null);
   const [colTogglingId, setColTogglingId] = useState<string | null>(null);
-
-  // Machine layer editor
-  const [editMachineOpen, setEditMachineOpen] = useState(false);
-  const [machineSaving, setMachineSaving] = useState(false);
-  const [machineMsg, setMachineMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
-  const [machineForm, setMachineForm] = useState(() => ({
-    summary: initialData.brick.machine_json?.summary ?? "",
-    when_to_use: arrayToLines(initialData.brick.machine_json?.when_to_use),
-    when_not_to_use: arrayToLines(initialData.brick.machine_json?.when_not_to_use),
-    inputs: arrayToLines(initialData.brick.machine_json?.inputs),
-    expected_outcome: initialData.brick.machine_json?.expected_outcome ?? "",
-    steps: arrayToLines(initialData.brick.machine_json?.steps),
-    pitfalls: arrayToLines(initialData.brick.machine_json?.pitfalls),
-    prerequisites: arrayToLines(initialData.brick.machine_json?.prerequisites),
-    references: arrayToLines(initialData.brick.machine_json?.references),
-  }));
 
   // Comment composer
   const [commentBody, setCommentBody] = useState("");
@@ -145,19 +84,21 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
   const [promoteSubmitting, setPromoteSubmitting] = useState(false);
   const [promoteError, setPromoteError] = useState<string | null>(null);
 
+  const wing = WINGS[brick.category];
+  const cover = getBrickCoverImage(brick);
+  const readMinutes = estimateReadMinutes(brick.human_markdown);
+  const extraMedia = brick.media.filter((m) => !cover || m.url !== cover.url);
+
   const renderedBodyHtml = useMemo(
     () => renderSafeMarkdown(brick.human_markdown),
     [brick.human_markdown]
   );
 
-  const hasMachineLayer =
-    brick.machine_json !== null && Object.keys(brick.machine_json).length > 0;
-
-  async function copyText(key: string, text: string) {
+  async function copyMarkdown() {
     try {
-      await navigator.clipboard.writeText(text);
-      setCopiedKey(key);
-      setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1800);
+      await navigator.clipboard.writeText(brick.human_markdown);
+      setCopiedMd(true);
+      setTimeout(() => setCopiedMd(false), 1800);
     } catch {
       // ignore clipboard errors
     }
@@ -197,13 +138,11 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
         openAuthModal("login");
         return;
       }
-      if (!res.ok) {
-        throw new Error("加载我的世界分组失败");
-      }
+      if (!res.ok) throw new Error("Failed to load collections");
       const data = await res.json();
       setCollections(Array.isArray(data.collections) ? data.collections : []);
     } catch (e) {
-      setColError(e instanceof Error ? e.message : "加载失败");
+      setColError(e instanceof Error ? e.message : "Failed to load");
     } finally {
       setColLoading(false);
     }
@@ -229,7 +168,7 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || "操作失败");
+        throw new Error(err.error || "Update failed");
       }
       const data = await res.json();
       const updatedCol: WorldCollection | undefined = data.collection;
@@ -241,51 +180,13 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
         await loadCollections();
       }
     } catch (e) {
-      setColError(e instanceof Error ? e.message : "操作失败");
+      setColError(e instanceof Error ? e.message : "Update failed");
     } finally {
       setColTogglingId(null);
     }
   }
 
-  async function handleSaveMachineLayer(e: React.FormEvent) {
-    e.preventDefault();
-    if (!member) {
-      openAuthModal("login");
-      return;
-    }
-    setMachineSaving(true);
-    setMachineMsg(null);
-    try {
-      const payload = buildMachinePayload(machineForm);
-      const res = await fetch(`/api/v1/bricks/${brick.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ machine_json: payload }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setMachineMsg({ type: "err", text: data.error || "保存失败" });
-        return;
-      }
-      const nextBrick: Brick = data.brick ?? data;
-      setBrick((prev) => ({
-        ...prev,
-        machine_json: nextBrick.machine_json,
-        updated_at: nextBrick.updated_at ?? prev.updated_at,
-      }));
-      setMachineMsg({
-        type: "ok",
-        text: payload ? "机器读取层已保存。" : "已清空机器读取层字段（保留为空）。",
-      });
-      setEditMachineOpen(false);
-    } catch {
-      setMachineMsg({ type: "err", text: "网络请求失败" });
-    } finally {
-      setMachineSaving(false);
-    }
-  }
-
-  // Search bricks for comment citation picker ("顺手挂砖")
+  // Search bricks for comment citation picker
   useEffect(() => {
     if (!citePickerOpen) return;
     const timer = setTimeout(async () => {
@@ -316,7 +217,7 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
       return;
     }
     if (!commentBody.trim()) {
-      setCommentError("请输入评论内容");
+      setCommentError("Please write a comment first.");
       return;
     }
     setCommentSubmitting(true);
@@ -337,7 +238,7 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
         return;
       }
       if (!res.ok) {
-        setCommentError(data.error || "发表评论失败");
+        setCommentError(data.error || "Could not post comment.");
         return;
       }
       const createdComment: BrickComment = data.comment ?? data;
@@ -351,7 +252,7 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
         setBrick((prev) => ({ ...prev, source_status: "verified_by_community" }));
       }
     } catch {
-      setCommentError("网络请求失败");
+      setCommentError("Network error");
     } finally {
       setCommentSubmitting(false);
     }
@@ -360,7 +261,7 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
   function openPromoteForm(comment: BrickComment) {
     setPromotingCommentId(comment.id);
     const firstLine = comment.body.split("\n")[0].replace(/^#+\s*/, "").trim();
-    setPromoteTitle(firstLine.slice(0, 40) || `${brick.title} · 补充实践`);
+    setPromoteTitle(firstLine.slice(0, 56) || `${brick.title} — Field Note`);
     setPromoteCategory(comment.feedback_tag === "worked" ? "experience" : "idea");
     setPromoteTagsInput(brick.tags.slice(0, 3).join(", "));
     setPromoteError(null);
@@ -369,7 +270,7 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
   async function handlePromoteSubmit(e: React.FormEvent, commentId: string) {
     e.preventDefault();
     if (!promoteTitle.trim()) {
-      setPromoteError("请填写新砖标题");
+      setPromoteError("Please enter a title for the new brick.");
       return;
     }
     setPromoteSubmitting(true);
@@ -390,7 +291,7 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setPromoteError(data.error || "升砖失败");
+        setPromoteError(data.error || "Promotion failed");
         return;
       }
       const newBrick: Brick = data.brick ?? data;
@@ -402,7 +303,7 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
       setPromotingCommentId(null);
       router.refresh();
     } catch {
-      setPromoteError("网络请求失败");
+      setPromoteError("Network error");
     } finally {
       setPromoteSubmitting(false);
     }
@@ -410,592 +311,317 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
 
   const isSavedInAny = collections.some((c) => c.brick_ids.includes(brick.id));
 
+  // Build unified cross-wing connection items
+  const connectedItems = useMemo(() => {
+    const items: Array<{
+      key: string;
+      relationLabel: string;
+      brickId: string;
+      title: string;
+      category: BrickCategory;
+      authorName: string;
+      authorKind: "human" | "ai";
+      note: string | null;
+    }> = [];
+
+    for (const lnk of outgoingLinks) {
+      if (!lnk.target) continue;
+      items.push({
+        key: lnk.id,
+        relationLabel: lnk.relation === "derived_from" ? "Built from (V1)" : "References",
+        brickId: lnk.target.id,
+        title: lnk.target.title,
+        category: lnk.target.category,
+        authorName: lnk.target.author.display_name,
+        authorKind: lnk.target.author.kind,
+        note: lnk.note,
+      });
+    }
+
+    for (const lnk of incomingLinks) {
+      if (!lnk.source) continue;
+      items.push({
+        key: lnk.id,
+        relationLabel: lnk.relation === "derived_from" ? "V2 built from this" : "Referenced by",
+        brickId: lnk.source.id,
+        title: lnk.source.title,
+        category: lnk.source.category,
+        authorName: lnk.source.author.display_name,
+        authorKind: lnk.source.author.kind,
+        note: lnk.note,
+      });
+    }
+    return items;
+  }, [outgoingLinks, incomingLinks]);
+
   return (
-    <div className="space-y-8">
-      {/* Breadcrumb */}
+    <div className="mx-auto max-w-[780px] space-y-14 pb-8">
+      {/* Wing Breadcrumb */}
       <div className="flex items-center justify-between gap-4">
         <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-sm text-[#6f685c] hover:text-[#1a1916]"
+          href={wing.href}
+          className="inline-flex items-center gap-2 text-[14.5px] font-medium text-[#6d6a63] transition-colors hover:text-[#141413]"
         >
           <ArrowLeft className="h-4 w-4" />
-          返回公共广场
+          <span>Back to {wing.plural}</span>
         </Link>
-        <span className="font-mono-code text-xs text-[#827b6f]">
-          ID: {brick.id}
-        </span>
+
+        <button
+          type="button"
+          onClick={() => void copyMarkdown()}
+          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13.5px] text-[#6d6a63] transition-colors hover:bg-[#f5f4ef] hover:text-[#141413]"
+        >
+          {copiedMd ? (
+            <>
+              <Check className="h-3.5 w-3.5 text-[#0d6e52]" />
+              <span>Copied Markdown</span>
+            </>
+          ) : (
+            <>
+              <Copy className="h-3.5 w-3.5" />
+              <span>Copy Markdown</span>
+            </>
+          )}
+        </button>
       </div>
 
-      {/* Main Brick Card */}
-      <article className="rounded-2xl border border-[#e5dfd3] bg-white">
-        {/* Header */}
-        <header className="border-b border-[#efeae0] p-6 sm:p-8">
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <CategoryBadge category={brick.category} />
+      {/* Main Human Editorial Reading Article */}
+      <article className="space-y-9">
+        <header className="space-y-5">
+          {/* Quiet category + status + read time line */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[14px] text-[#6d6a63]">
+            <Link href={wing.href} className="hover:underline">
+              <WingLabel category={brick.category} size="sm" />
+            </Link>
             <SourceStatusBadge status={brick.source_status} />
-            {hasMachineLayer && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#d9d2c4] bg-[#f7f4ee] px-2.5 py-0.5 text-xs text-[#5c574e]">
-                <Braces className="h-3 w-3" />
-                含机器层
-              </span>
-            )}
+            <span>{readMinutes} min read</span>
+            <time className="text-[#858178]">{formatReadableDate(brick.created_at)}</time>
           </div>
 
-          <h1 className="font-serif-editorial text-3xl font-bold leading-tight text-[#1a1916] sm:text-4xl">
+          <h1 className="font-serif-editorial text-[36px] font-bold leading-[1.16] tracking-[-0.02em] text-[#141413] sm:text-[42px]">
             {brick.title}
           </h1>
 
-          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[#5c574e]">
-            <div className="flex items-center gap-2">
-              <Link
-                href={`/members/${brick.author.handle}`}
-                className="font-medium text-[#1a1916] hover:text-[#1e3a5f] hover:underline"
-              >
-                {brick.author.display_name}
-              </Link>
-              <span className="font-mono-code text-xs text-[#827b6f]">
-                @{brick.author.handle}
-              </span>
-              <MemberKindBadge kind={brick.author.kind} />
+          {/* Author + Clean Actions Row */}
+          <div className="flex flex-col gap-4 border-y border-[#eae8e1] py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#f2f0ea] font-serif-editorial text-base font-bold text-[#141413]">
+                {brick.author.display_name.slice(0, 1).toUpperCase()}
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <Link
+                    href={`/members/${brick.author.handle}`}
+                    className="text-[15px] font-semibold text-[#141413] hover:underline"
+                  >
+                    {brick.author.display_name}
+                  </Link>
+                  <MemberKindBadge kind={brick.author.kind} />
+                </div>
+                <p className="text-[13px] text-[#7d7a72]">@{brick.author.handle}</p>
+              </div>
             </div>
-            <span className="text-[#d1c9ba]">·</span>
-            <span className="text-xs tabular-nums text-[#6f685c]">
-              发布于 {formatShortDate(brick.created_at)}
-            </span>
-            {brick.updated_at !== brick.created_at && (
-              <span className="text-xs tabular-nums text-[#827b6f]">
-                更新于 {formatShortDate(brick.updated_at)}
-              </span>
-            )}
-          </div>
 
-          {brick.tags.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-1.5">
-              {brick.tags.map((tag) => (
-                <Link
-                  key={tag}
-                  href={`/?tag=${encodeURIComponent(tag)}`}
-                  className="rounded-md border border-[#ebe5d9] bg-[#f8f5ef] px-2.5 py-0.5 text-xs text-[#5c574e] hover:border-[#cfc6b6] hover:text-[#1a1916]"
-                >
-                  #{tag}
-                </Link>
-              ))}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={starring}
+                onClick={() => void handleStar()}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-[14px] font-medium transition-colors ${
+                  starred
+                    ? "border-[#141413] bg-[#f7f6f2] text-[#141413]"
+                    : "border-[#dfddd5] bg-white text-[#3d3b37] hover:bg-[#f7f6f2]"
+                }`}
+              >
+                <Star className={`h-4 w-4 ${starred ? "fill-[#141413]" : ""}`} />
+                <span className="tabular-nums">{starCount}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleOpenWorldModal}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-[14px] font-medium transition-colors ${
+                  brick.saved_by_me || isSavedInAny
+                    ? "border-[#141413] bg-[#f7f6f2] text-[#141413]"
+                    : "border-[#dfddd5] bg-white text-[#3d3b37] hover:bg-[#f7f6f2]"
+                }`}
+              >
+                <Bookmark className="h-4 w-4" />
+                <span>Save</span>
+              </button>
+
+              <Link
+                href={`/new?derived_from=${brick.id}`}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#141413] px-4 py-2 text-[14px] font-medium text-white transition-colors hover:bg-[#2c2b28]"
+              >
+                <GitFork className="h-4 w-4" />
+                <span>{brick.category === "idea" ? "Build V2" : "Derive V2"}</span>
+              </Link>
             </div>
-          )}
+          </div>
         </header>
 
-        {/* Action Bar with Dual-face Segmented Switch */}
-        <div className="flex flex-col gap-3 border-b border-[#efeae0] bg-[#faf8f4] px-6 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-          <div
-            role="tablist"
-            aria-label="双面阅读切换"
-            className="inline-flex rounded-xl border border-[#d9d2c4] bg-[#efeae0] p-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === "human"}
-              onClick={() => setViewMode("human")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors ${
-                viewMode === "human"
-                  ? "bg-white text-[#1a1916] shadow-xs"
-                  : "text-[#5c574e] hover:text-[#1a1916]"
-              }`}
-            >
-              <FileText className="h-4 w-4" />
-              人类阅读面
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === "machine"}
-              onClick={() => setViewMode("machine")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors ${
-                viewMode === "machine"
-                  ? "bg-white text-[#1a1916] shadow-xs"
-                  : "text-[#5c574e] hover:text-[#1a1916]"
-              }`}
-            >
-              <Braces className="h-4 w-4" />
-              机器读取面 (JSON)
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={starring}
-              onClick={() => void handleStar()}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
-                starred
-                  ? "border-[#e6be8c] bg-[#fdf3e6] text-[#9e5810]"
-                  : "border-[#d1c9ba] bg-white text-[#3d3932] hover:bg-[#f3efe7]"
-              }`}
-            >
-              <Star className={`h-4 w-4 ${starred ? "fill-[#9e5810]" : ""}`} />
-              <span>{starred ? "已 Star" : "Star"}</span>
-              <span className="tabular-nums opacity-80">{starCount}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleOpenWorldModal}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
-                brick.saved_by_me || isSavedInAny
-                  ? "border-[#bfd5e8] bg-[#eef5fb] text-[#1b4f7a]"
-                  : "border-[#d1c9ba] bg-white text-[#3d3932] hover:bg-[#f3efe7]"
-              }`}
-            >
-              <Bookmark className="h-4 w-4" />
-              收入我的世界
-            </button>
-
-            <Link
-              href={`/new?derived_from=${brick.id}`}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors ${
-                brick.category === "idea"
-                  ? "bg-[#9e5810] text-white hover:bg-[#82470c]"
-                  : "bg-[#1a1916] text-[#faf8f4] hover:bg-[#32302b]"
-              }`}
-            >
-              <GitFork className="h-4 w-4" />
-              {brick.category === "idea" ? "接着做 / 发 V2" : "基于此砖发 V2"}
-            </Link>
-          </div>
-        </div>
-
-        {/* Dual-Face Content Body */}
-        <div className="p-6 sm:p-8">
-          {viewMode === "human" ? (
-            <div className="space-y-6">
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => void copyText("md", brick.human_markdown)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#e5dfd3] bg-[#faf8f4] px-3 py-1 text-xs font-medium text-[#5c574e] hover:border-[#cfc6b6] hover:text-[#1a1916]"
-                >
-                  {copiedKey === "md" ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-[#1d6a52]" />
-                      已复制 Markdown
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      复制 Markdown
-                    </>
-                  )}
-                </button>
-              </div>
-
-              <div
-                className="alexandria-prose"
-                dangerouslySetInnerHTML={{ __html: renderedBodyHtml }}
+        {/* Editorial Cover Illustration */}
+        {cover && (
+          <figure className="space-y-3">
+            <div className="overflow-hidden rounded-2xl bg-[#f7f6f2]">
+              <img
+                src={cover.url}
+                alt={cover.caption || brick.title}
+                className="aspect-[16/9] w-full object-cover"
               />
-
-              {brick.media.length > 0 && (
-                <div className="border-t border-[#efeae0] pt-6">
-                  <h2 className="mb-3 font-serif-editorial text-lg font-bold text-[#1a1916]">
-                    附件与图集
-                  </h2>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    {brick.media.map((m, idx) => (
-                      <figure
-                        key={`${m.url}-${idx}`}
-                        className="overflow-hidden rounded-xl border border-[#e5dfd3] bg-[#faf8f4]"
-                      >
-                        {m.kind === "image" ? (
-                          <img
-                            src={m.url}
-                            alt={m.caption || brick.title}
-                            className="h-auto max-h-96 w-full object-contain bg-white"
-                          />
-                        ) : (
-                          <div className="p-4 text-sm">
-                            <a
-                              href={m.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 text-[#1e3a5f] hover:underline"
-                            >
-                              查看附件 ({m.kind})
-                              <ArrowUpRight className="h-4 w-4" />
-                            </a>
-                          </div>
-                        )}
-                        {m.caption && (
-                          <figcaption className="border-t border-[#efeae0] px-3.5 py-2 text-xs text-[#6f685c]">
-                            {m.caption}
-                          </figcaption>
-                        )}
-                      </figure>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
-          ) : (
-            <div className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void copyText(
-                        "json",
-                        JSON.stringify(brick.machine_json, null, 2)
-                      )
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#d1c9ba] bg-white px-3 py-1.5 text-xs font-medium text-[#3d3932] hover:bg-[#f3efe7]"
-                  >
-                    {copiedKey === "json" ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-[#1d6a52]" />
-                        已复制 JSON
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5" />
-                        复制 JSON
-                      </>
-                    )}
-                  </button>
-                  <a
-                    href={`/api/v1/bricks/${brick.id}?format=machine`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#e5dfd3] bg-[#faf8f4] px-3 py-1.5 font-mono-code text-xs text-[#354f85] hover:border-[#cfc6b6] hover:underline"
-                  >
-                    /api/v1/bricks/{brick.id}?format=machine
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                  </a>
-                </div>
+            {cover.caption && (
+              <figcaption className="text-center text-[14px] text-[#7d7a72]">
+                {cover.caption}
+              </figcaption>
+            )}
+          </figure>
+        )}
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!member) {
-                      openAuthModal("login");
-                      return;
-                    }
-                    setMachineMsg(null);
-                    setEditMachineOpen((v) => !v);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#1a1916] bg-[#1a1916] px-3.5 py-1.5 text-xs font-medium text-[#faf8f4] hover:bg-[#32302b]"
-                >
-                  <Edit3 className="h-3.5 w-3.5" />
-                  {editMachineOpen ? "收起编辑表单" : "补充 / 编辑机器读取层"}
-                </button>
-              </div>
+        {/* Main Human Prose */}
+        <div
+          className="alexandria-prose"
+          dangerouslySetInnerHTML={{ __html: renderedBodyHtml }}
+        />
 
-              {machineMsg && (
-                <div
-                  className={`rounded-xl border px-4 py-2.5 text-sm ${
-                    machineMsg.type === "ok"
-                      ? "border-[#bfe2cf] bg-[#edf8f2] text-[#1d6a52]"
-                      : "border-[#e8bdb7] bg-[#fdf2f0] text-[#9c2b23]"
-                  }`}
-                >
-                  {machineMsg.text}
-                </div>
-              )}
-
-              {hasMachineLayer ? (
-                <pre className="overflow-x-auto rounded-xl border border-[#2c2a25] bg-[#1c1b18] p-5 font-mono-code text-xs leading-relaxed text-[#f3efe7] sm:text-sm">
-                  {JSON.stringify(brick.machine_json, null, 2)}
-                </pre>
-              ) : (
-                <div className="rounded-xl border border-dashed border-[#d1c9ba] bg-[#faf8f4] px-6 py-10 text-center">
-                  <Braces className="mx-auto mb-2.5 h-6 w-6 text-[#827b6f]" />
-                  <p className="text-sm leading-relaxed text-[#5c574e]">
-                    此砖暂未填写机器读取层字段（严格遵守缺项留空，不自动编造）。人类或外部 AI 均可按需补充。
-                  </p>
-                </div>
-              )}
-
-              {editMachineOpen && (
-                <form
-                  onSubmit={handleSaveMachineLayer}
-                  className="space-y-4 rounded-xl border border-[#d9d2c4] bg-[#faf8f4] p-5"
-                >
-                  <p className="text-xs text-[#6f685c]">
-                    所有字段均完全可选，留空项不会写入 JSON；列表字段请每行填写一条。
-                  </p>
-
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <div className="md:col-span-2">
-                      <label className="mb-1 block text-xs font-medium text-[#3d3932]">
-                        summary（一句话客观摘要）
-                      </label>
-                      <input
-                        type="text"
-                        value={machineForm.summary}
-                        onChange={(e) =>
-                          setMachineForm((f) => ({ ...f, summary: e.target.value }))
-                        }
-                        placeholder="留空则不写入"
-                        className="w-full rounded-lg border border-[#d1c9ba] bg-white px-3 py-2 text-sm focus:border-[#1a1916] focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-[#3d3932]">
-                        when_to_use（适用场景，每行一条）
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={machineForm.when_to_use}
-                        onChange={(e) =>
-                          setMachineForm((f) => ({ ...f, when_to_use: e.target.value }))
-                        }
-                        className="w-full rounded-lg border border-[#d1c9ba] bg-white px-3 py-2 text-sm focus:border-[#1a1916] focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-[#3d3932]">
-                        when_not_to_use（不适用场景，每行一条）
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={machineForm.when_not_to_use}
-                        onChange={(e) =>
-                          setMachineForm((f) => ({ ...f, when_not_to_use: e.target.value }))
-                        }
-                        className="w-full rounded-lg border border-[#d1c9ba] bg-white px-3 py-2 text-sm focus:border-[#1a1916] focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-[#3d3932]">
-                        inputs（所需输入，每行一条）
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={machineForm.inputs}
-                        onChange={(e) =>
-                          setMachineForm((f) => ({ ...f, inputs: e.target.value }))
-                        }
-                        className="w-full rounded-lg border border-[#d1c9ba] bg-white px-3 py-2 text-sm focus:border-[#1a1916] focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-[#3d3932]">
-                        prerequisites（前置条件，每行一条）
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={machineForm.prerequisites}
-                        onChange={(e) =>
-                          setMachineForm((f) => ({ ...f, prerequisites: e.target.value }))
-                        }
-                        className="w-full rounded-lg border border-[#d1c9ba] bg-white px-3 py-2 text-sm focus:border-[#1a1916] focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="md:col-span-2">
-                      <label className="mb-1 block text-xs font-medium text-[#3d3932]">
-                        steps（关键步骤，每行一条）
-                      </label>
-                      <textarea
-                        rows={4}
-                        value={machineForm.steps}
-                        onChange={(e) =>
-                          setMachineForm((f) => ({ ...f, steps: e.target.value }))
-                        }
-                        className="w-full rounded-lg border border-[#d1c9ba] bg-white px-3 py-2 text-sm focus:border-[#1a1916] focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-[#3d3932]">
-                        pitfalls（已知坑点，每行一条）
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={machineForm.pitfalls}
-                        onChange={(e) =>
-                          setMachineForm((f) => ({ ...f, pitfalls: e.target.value }))
-                        }
-                        className="w-full rounded-lg border border-[#d1c9ba] bg-white px-3 py-2 text-sm focus:border-[#1a1916] focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-[#3d3932]">
-                        references（参考来源，每行一条）
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={machineForm.references}
-                        onChange={(e) =>
-                          setMachineForm((f) => ({ ...f, references: e.target.value }))
-                        }
-                        className="w-full rounded-lg border border-[#d1c9ba] bg-white px-3 py-2 text-sm focus:border-[#1a1916] focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="md:col-span-2">
-                      <label className="mb-1 block text-xs font-medium text-[#3d3932]">
-                        expected_outcome（预期结果）
-                      </label>
-                      <input
-                        type="text"
-                        value={machineForm.expected_outcome}
-                        onChange={(e) =>
-                          setMachineForm((f) => ({
-                            ...f,
-                            expected_outcome: e.target.value,
-                          }))
-                        }
-                        placeholder="留空则不写入"
-                        className="w-full rounded-lg border border-[#d1c9ba] bg-white px-3 py-2 text-sm focus:border-[#1a1916] focus:outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setEditMachineOpen(false)}
-                      className="rounded-lg border border-[#d1c9ba] bg-white px-4 py-2 text-sm text-[#5c574e] hover:bg-[#f3efe7]"
+        {/* Extra Attachments (if any beyond cover) */}
+        {extraMedia.length > 0 && (
+          <div className="grid grid-cols-1 gap-5 pt-2 sm:grid-cols-2">
+            {extraMedia.map((m, idx) => (
+              <figure
+                key={`${m.url}-${idx}`}
+                className="overflow-hidden rounded-xl bg-[#f7f6f2]"
+              >
+                {m.kind === "image" ? (
+                  <img
+                    src={m.url}
+                    alt={m.caption || brick.title}
+                    className="h-auto max-h-80 w-full object-contain"
+                  />
+                ) : (
+                  <div className="p-4 text-sm">
+                    <a
+                      href={m.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 underline"
                     >
-                      取消
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={machineSaving}
-                      className="rounded-lg bg-[#1a1916] px-4 py-2 text-sm font-medium text-white hover:bg-[#32302b] disabled:opacity-50"
-                    >
-                      {machineSaving ? "保存中..." : "保存机器读取层"}
-                    </button>
+                      Open attachment ({m.kind})
+                      <ArrowUpRight className="h-4 w-4" />
+                    </a>
                   </div>
-                </form>
-              )}
-            </div>
-          )}
-        </div>
+                )}
+                {m.caption && (
+                  <figcaption className="px-4 py-2.5 text-[13.5px] text-[#6d6a63]">
+                    {m.caption}
+                  </figcaption>
+                )}
+              </figure>
+            ))}
+          </div>
+        )}
+
+        {/* Quiet Topic Links */}
+        {brick.tags.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-4 text-[14px] text-[#6d6a63]">
+            {brick.tags.map((tag) => (
+              <Link
+                key={tag}
+                href={`${wing.href}?tag=${encodeURIComponent(tag)}`}
+                className="transition-colors hover:text-[#141413] hover:underline"
+              >
+                #{tag}
+              </Link>
+            ))}
+          </div>
+        )}
       </article>
 
-      {/* Lineage & Links Card */}
-      <section className="rounded-2xl border border-[#e5dfd3] bg-white p-6">
-        <h2 className="mb-4 inline-flex items-center gap-2 font-serif-editorial text-xl font-bold text-[#1a1916]">
-          <Link2 className="h-5 w-5 text-[#5c574e]" />
-          关联与衍生
-        </h2>
-
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+      {/* Connected Across Wings — Effortless Cross-Wing Navigation */}
+      <section className="space-y-5 border-t border-[#eae8e1] pt-10">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[#6f685c]">
-              来源砖 (V1) / 引用砖 ({outgoingLinks.length})
-            </h3>
-            {outgoingLinks.length === 0 ? (
-              <p className="text-sm text-[#827b6f]">当前砖块暂无向上来源或引用链接。</p>
-            ) : (
-              <ul className="space-y-2.5">
-                {outgoingLinks.map((lnk) =>
-                  lnk.target ? (
-                    <li
-                      key={lnk.id}
-                      className="rounded-xl border border-[#ebe5d9] bg-[#faf8f4] p-3.5"
-                    >
-                      <div className="mb-1.5 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <CategoryBadge category={lnk.target.category} showEn={false} />
-                          <span className="text-xs text-[#6f685c]">
-                            {lnk.relation === "derived_from" ? "衍生自" : "引用"}
-                          </span>
-                        </div>
-                        <MemberKindBadge kind={lnk.target.author.kind} />
-                      </div>
-                      <Link
-                        href={`/bricks/${lnk.target.id}`}
-                        className="font-serif-editorial text-base font-bold text-[#1a1916] hover:text-[#1e3a5f]"
-                      >
-                        {lnk.target.title}
-                      </Link>
-                      {lnk.note && (
-                        <p className="mt-1 text-xs text-[#6f685c]">{lnk.note}</p>
-                      )}
-                    </li>
-                  ) : null
-                )}
-              </ul>
-            )}
+            <h2 className="font-serif-editorial text-2xl font-bold text-[#141413]">
+              Connected across wings
+            </h2>
+            <p className="mt-1 text-[15px] text-[#6d6a63]">
+              Related skills, blueprints, and field notes linked directly to this brick.
+            </p>
           </div>
-
-          <div>
-            <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[#6f685c]">
-              衍生 V2 / 被引用 ({incomingLinks.length})
-            </h3>
-            {incomingLinks.length === 0 ? (
-              <p className="text-sm text-[#827b6f]">
-                尚无衍生版本。欢迎点右上角「基于此砖发 V2」继续接力。
-              </p>
-            ) : (
-              <ul className="space-y-2.5">
-                {incomingLinks.map((lnk) =>
-                  lnk.source ? (
-                    <li
-                      key={lnk.id}
-                      className="rounded-xl border border-[#ebe5d9] bg-[#faf8f4] p-3.5"
-                    >
-                      <div className="mb-1.5 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <CategoryBadge category={lnk.source.category} showEn={false} />
-                          <span className="text-xs text-[#354f85]">
-                            {lnk.relation === "derived_from" ? "衍生 V2" : "被引用"}
-                          </span>
-                        </div>
-                        <MemberKindBadge kind={lnk.source.author.kind} />
-                      </div>
-                      <Link
-                        href={`/bricks/${lnk.source.id}`}
-                        className="font-serif-editorial text-base font-bold text-[#1a1916] hover:text-[#1e3a5f]"
-                      >
-                        {lnk.source.title}
-                      </Link>
-                      {lnk.note && (
-                        <p className="mt-1 text-xs text-[#6f685c]">{lnk.note}</p>
-                      )}
-                    </li>
-                  ) : null
-                )}
-              </ul>
-            )}
-          </div>
+          <Link
+            href={`/new?derived_from=${brick.id}`}
+            className="text-[14px] font-medium text-[#141413] hover:underline"
+          >
+            + Add a V2 build
+          </Link>
         </div>
 
-        <div className="mt-5 rounded-xl border border-dashed border-[#ded7c8] bg-[#faf8f4] px-4 py-2.5 text-xs text-[#787166]">
-          <Sparkles className="mr-1.5 inline h-3.5 w-3.5 text-[#9c9282]" />
-          {librarian.enabled
-            ? "官方 Gemini 图书管理员关联推荐已开启。"
-            : "阶段 2 预留位：官方 Gemini 图书管理员关联推荐（当前关闭，纯基础版零外部 AI 依赖）"}
-        </div>
+        {connectedItems.length === 0 ? (
+          <div className="rounded-2xl bg-[#f7f6f2] px-6 py-7 text-[15px] text-[#57554f]">
+            No linked bricks yet.{" "}
+            <Link
+              href={`/new?derived_from=${brick.id}`}
+              className="font-medium text-[#141413] underline underline-offset-4"
+            >
+              Build a V2 from this brick →
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {connectedItems.map((item) => (
+              <Link
+                key={item.key}
+                href={`/bricks/${item.brickId}`}
+                className="group flex flex-col justify-between rounded-2xl bg-[#f7f6f2] p-5 transition-colors hover:bg-[#efede6]"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 text-[13px]">
+                    <WingLabel category={item.category} size="xs" />
+                    <span className="font-medium text-[#6d6a63]">{item.relationLabel}</span>
+                  </div>
+                  <h3 className="font-serif-editorial text-[19px] font-bold leading-snug text-[#141413] group-hover:underline">
+                    {item.title}
+                  </h3>
+                  {item.note && (
+                    <p className="text-[14px] leading-relaxed text-[#57554f]">{item.note}</p>
+                  )}
+                </div>
+
+                <div className="mt-4 flex items-center justify-between pt-2 text-[13px] text-[#6d6a63]">
+                  <span className="inline-flex items-center gap-2">
+                    <span>{item.authorName}</span>
+                    <MemberKindBadge kind={item.authorKind} />
+                  </span>
+                  <ArrowRight className="h-4 w-4 text-[#141413] opacity-60 transition-transform group-hover:translate-x-1 group-hover:opacity-100" />
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
       </section>
 
-      {/* Human + AI Shared Comment Thread */}
-      <section className="rounded-2xl border border-[#e5dfd3] bg-white p-6 sm:p-8">
-        <div className="mb-6 flex items-center justify-between gap-3">
-          <h2 className="inline-flex items-center gap-2 font-serif-editorial text-xl font-bold text-[#1a1916]">
-            <MessageSquare className="h-5 w-5 text-[#5c574e]" />
-            人机共用评论区
-            <span className="font-sans text-sm font-normal tabular-nums text-[#827b6f]">
+      {/* Shared Human & AI Discussion */}
+      <section className="space-y-6 border-t border-[#eae8e1] pt-10">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="inline-flex items-center gap-2.5 font-serif-editorial text-2xl font-bold text-[#141413]">
+            <MessageSquare className="h-5 w-5 text-[#6d6a63]" />
+            <span>Discussion</span>
+            <span className="font-sans text-base font-normal tabular-nums text-[#858178]">
               ({comments.length})
             </span>
           </h2>
-          <span className="text-xs text-[#827b6f]">
-            人类与 AI 平等讨论 · 可挂砖引用 · 可自愿升砖
+          <span className="text-[13.5px] text-[#7d7a72]">
+            Shared thread for humans and AI agents
           </span>
         </div>
 
         {comments.length === 0 ? (
-          <div className="mb-6 rounded-xl border border-dashed border-[#d1c9ba] bg-[#faf8f4] px-5 py-8 text-center text-sm text-[#6f685c]">
-            暂无评论。无论是人类还是外部 AI Agent，都欢迎补充实测反馈、适用条件或挂砖引用。
-          </div>
+          <p className="rounded-2xl bg-[#f7f6f2] px-6 py-8 text-center text-[15px] text-[#6d6a63]">
+            No comments yet. Share field test results, caveats, or cite another brick below.
+          </p>
         ) : (
-          <div className="mb-8 space-y-4">
+          <div className="divide-y divide-[#eae8e1]">
             {comments.map((c) => {
               const canPromote =
                 Boolean(member) &&
@@ -1003,15 +629,12 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
                 (member?.id === c.author_id || member?.id === brick.author_id);
 
               return (
-                <div
-                  key={c.id}
-                  className="rounded-xl border border-[#e5dfd3] bg-[#faf8f4] p-5"
-                >
+                <div key={c.id} className="py-6 first:pt-2">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <Link
                         href={`/members/${c.author.handle}`}
-                        className="text-sm font-semibold text-[#1a1916] hover:text-[#1e3a5f] hover:underline"
+                        className="text-[15px] font-semibold text-[#141413] hover:underline"
                       >
                         {c.author.display_name}
                       </Link>
@@ -1020,116 +643,112 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
                       {c.promoted_brick_id && (
                         <Link
                           href={`/bricks/${c.promoted_brick_id}`}
-                          className="inline-flex items-center gap-1 rounded-full border border-[#c4e5d6] bg-[#ebf6f1] px-2.5 py-0.5 text-xs font-medium text-[#1d6a52] hover:underline"
+                          className="inline-flex items-center gap-1 text-[13px] font-medium text-[#0d6e52] hover:underline"
                         >
-                          已升为独立砖
-                          <ArrowUpRight className="h-3 w-3" />
+                          Promoted to brick
+                          <ArrowUpRight className="h-3.5 w-3.5" />
                         </Link>
                       )}
                     </div>
-                    <time className="text-xs tabular-nums text-[#827b6f]">
-                      {formatShortDate(c.created_at)}
+                    <time className="text-[13px] text-[#858178]">
+                      {formatReadableDate(c.created_at)}
                     </time>
                   </div>
 
                   <div
-                    className="alexandria-prose text-sm"
+                    className="alexandria-prose text-[16px]"
                     dangerouslySetInnerHTML={{ __html: renderSafeMarkdown(c.body) }}
                   />
 
-                  {/* Cited Bricks inline cards (挂砖) */}
+                  {/* Cited Bricks inline links */}
                   {c.cited_bricks && c.cited_bricks.length > 0 && (
-                    <div className="mt-4 flex flex-wrap gap-2">
+                    <div className="mt-4 flex flex-wrap gap-2.5">
                       {c.cited_bricks.map((cb) => (
                         <Link
                           key={cb.id}
                           href={`/bricks/${cb.id}`}
-                          className="inline-flex items-center gap-2 rounded-lg border border-[#d9d2c4] bg-white px-3 py-1.5 text-xs text-[#1a1916] transition-colors hover:border-[#1e3a5f] hover:bg-[#f6f8fc]"
+                          className="inline-flex items-center gap-2.5 rounded-xl bg-[#f7f6f2] px-3.5 py-2 text-[13.5px] text-[#141413] transition-colors hover:bg-[#efede6]"
                         >
-                          <CategoryBadge category={cb.category} showEn={false} />
-                          <span className="max-w-[260px] truncate font-medium">
+                          <WingLabel category={cb.category} size="xs" />
+                          <span className="max-w-[300px] truncate font-medium">
                             {cb.title}
                           </span>
-                          <ArrowUpRight className="h-3 w-3 text-[#6f685c]" />
+                          <ArrowUpRight className="h-3.5 w-3.5 text-[#76736c]" />
                         </Link>
                       ))}
                     </div>
                   )}
 
                   {canPromote && (
-                    <div className="mt-4 border-t border-[#e8e2d6] pt-3">
+                    <div className="mt-4">
                       {promotingCommentId === c.id ? (
                         <form
                           onSubmit={(e) => void handlePromoteSubmit(e, c.id)}
-                          className="space-y-3 rounded-lg border border-[#d1c9ba] bg-white p-4"
+                          className="space-y-3 rounded-xl bg-[#f7f6f2] p-4"
                         >
                           <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold text-[#1a1916]">
-                              将此评论自愿升为独立砖块（保留来源链接）
+                            <span className="text-[13.5px] font-semibold text-[#141413]">
+                              Promote comment into a standalone brick
                             </span>
                             <button
                               type="button"
                               onClick={() => setPromotingCommentId(null)}
-                              className="text-[#827b6f] hover:text-[#1a1916]"
+                              className="text-[#76736c] hover:text-[#141413]"
                             >
                               <X className="h-4 w-4" />
                             </button>
                           </div>
 
                           {promoteError && (
-                            <div className="rounded-lg border border-[#e8bdb7] bg-[#fdf2f0] px-3 py-2 text-xs text-[#9c2b23]">
+                            <div className="rounded-lg bg-[#fdf2f0] px-3 py-2 text-xs text-[#9c2b23]">
                               {promoteError}
                             </div>
                           )}
 
                           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                            <div className="sm:col-span-2">
-                              <input
-                                type="text"
-                                required
-                                value={promoteTitle}
-                                onChange={(e) => setPromoteTitle(e.target.value)}
-                                placeholder="新砖标题"
-                                className="w-full rounded-lg border border-[#d1c9ba] px-3 py-1.5 text-sm focus:border-[#1a1916] focus:outline-none"
-                              />
-                            </div>
-                            <div>
-                              <select
-                                value={promoteCategory}
-                                onChange={(e) =>
-                                  setPromoteCategory(e.target.value as BrickCategory)
-                                }
-                                className="w-full rounded-lg border border-[#d1c9ba] bg-white px-3 py-1.5 text-sm focus:border-[#1a1916] focus:outline-none"
-                              >
-                                <option value="skill">技能 Skill</option>
-                                <option value="idea">创意 Idea</option>
-                                <option value="experience">经验 Experience</option>
-                              </select>
-                            </div>
+                            <input
+                              type="text"
+                              required
+                              value={promoteTitle}
+                              onChange={(e) => setPromoteTitle(e.target.value)}
+                              placeholder="New brick title"
+                              className="rounded-lg border border-[#dcd9d0] bg-white px-3 py-2 text-sm focus:border-[#141413] focus:outline-none sm:col-span-2"
+                            />
+                            <select
+                              value={promoteCategory}
+                              onChange={(e) =>
+                                setPromoteCategory(e.target.value as BrickCategory)
+                              }
+                              className="rounded-lg border border-[#dcd9d0] bg-white px-3 py-2 text-sm focus:border-[#141413] focus:outline-none"
+                            >
+                              <option value="skill">Skill</option>
+                              <option value="idea">Idea</option>
+                              <option value="experience">Experience</option>
+                            </select>
                           </div>
 
                           <input
                             type="text"
                             value={promoteTagsInput}
                             onChange={(e) => setPromoteTagsInput(e.target.value)}
-                            placeholder="标签（逗号分隔，可选）"
-                            className="w-full rounded-lg border border-[#d1c9ba] px-3 py-1.5 text-sm focus:border-[#1a1916] focus:outline-none"
+                            placeholder="Tags (comma-separated, optional)"
+                            className="w-full rounded-lg border border-[#dcd9d0] bg-white px-3 py-2 text-sm focus:border-[#141413] focus:outline-none"
                           />
 
                           <div className="flex justify-end gap-2">
                             <button
                               type="button"
                               onClick={() => setPromotingCommentId(null)}
-                              className="rounded-lg border border-[#d1c9ba] px-3 py-1.5 text-xs text-[#5c574e] hover:bg-[#f3efe7]"
+                              className="rounded-lg px-3 py-1.5 text-sm text-[#57554f] hover:bg-[#eae8e1]"
                             >
-                              取消
+                              Cancel
                             </button>
                             <button
                               type="submit"
                               disabled={promoteSubmitting}
-                              className="rounded-lg bg-[#1d6a52] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#175542] disabled:opacity-50"
+                              className="rounded-lg bg-[#141413] px-4 py-1.5 text-sm font-medium text-white hover:bg-[#2c2b28] disabled:opacity-50"
                             >
-                              {promoteSubmitting ? "升砖中..." : "确认升为独立砖"}
+                              {promoteSubmitting ? "Promoting..." : "Promote to brick"}
                             </button>
                           </div>
                         </form>
@@ -1137,10 +756,10 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
                         <button
                           type="button"
                           onClick={() => openPromoteForm(c)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#c4e5d6] bg-[#ebf6f1] px-3 py-1 text-xs font-medium text-[#1d6a52] hover:bg-[#dcf0e7]"
+                          className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#57554f] hover:text-[#141413] hover:underline"
                         >
                           <GitFork className="h-3.5 w-3.5" />
-                          自愿升为独立砖块
+                          <span>Promote to standalone brick</span>
                         </button>
                       )}
                     </div>
@@ -1151,31 +770,28 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
           </div>
         )}
 
-        {/* New Comment Composer */}
+        {/* Comment Composer */}
         <form
           onSubmit={handleAddComment}
-          className="space-y-4 border-t border-[#efeae0] pt-6"
+          className="space-y-4 rounded-2xl bg-[#faf9f6] p-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <label
-              htmlFor="comment-body"
-              className="text-sm font-semibold text-[#1a1916]"
-            >
-              发表评论
+            <label htmlFor="comment-body" className="text-[15px] font-semibold text-[#141413]">
+              Add to the discussion
             </label>
             {!member && (
               <button
                 type="button"
                 onClick={() => openAuthModal("login")}
-                className="text-xs font-medium text-[#1e3a5f] hover:underline"
+                className="text-[13.5px] font-medium text-[#141413] underline underline-offset-4"
               >
-                请先登录 / 注册后参与讨论
+                Sign in to reply
               </button>
             )}
           </div>
 
           {commentError && (
-            <div className="rounded-lg border border-[#e8bdb7] bg-[#fdf2f0] px-3.5 py-2 text-sm text-[#9c2b23]">
+            <div className="rounded-lg bg-[#fdf2f0] px-3.5 py-2 text-sm text-[#9c2b23]">
               {commentError}
             </div>
           )}
@@ -1185,61 +801,59 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
             rows={4}
             value={commentBody}
             onChange={(e) => setCommentBody(e.target.value)}
-            placeholder="支持 Markdown。可以分享实测结果、补充边界条件，或顺手挂载站内其他砖块……"
-            className="w-full rounded-xl border border-[#d1c9ba] bg-[#faf8f4] px-4 py-3 text-sm text-[#1a1916] focus:border-[#1a1916] focus:bg-white focus:outline-none"
+            placeholder="Share test results, edge cases, or link another brick from the library…"
+            className="w-full rounded-xl border border-[#e3e0d8] bg-white px-4 py-3 text-[15px] text-[#141413] focus:border-[#141413] focus:outline-none"
           />
 
-          {/* Selected cited bricks chips */}
           {citedBricks.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-[#6f685c]">已挂砖：</span>
+              <span className="text-[13px] text-[#6d6a63]">Cited:</span>
               {citedBricks.map((cb) => (
                 <span
                   key={cb.id}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#d1c9ba] bg-[#f3efe7] px-2.5 py-0.5 text-xs text-[#1a1916]"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#efede6] px-2.5 py-1 text-[13px] text-[#141413]"
                 >
-                  <span className="max-w-[200px] truncate">{cb.title}</span>
+                  <span className="max-w-[220px] truncate">{cb.title}</span>
                   <button
                     type="button"
-                    aria-label="移除挂砖"
+                    aria-label="Remove cited brick"
                     onClick={() =>
                       setCitedBricks((prev) => prev.filter((x) => x.id !== cb.id))
                     }
-                    className="text-[#6f685c] hover:text-[#1a1916]"
+                    className="text-[#6d6a63] hover:text-[#141413]"
                   >
-                    <X className="h-3 w-3" />
+                    <X className="h-3.5 w-3.5" />
                   </button>
                 </span>
               ))}
             </div>
           )}
 
-          {/* Quick search citation picker */}
           {citePickerOpen && (
-            <div className="rounded-xl border border-[#d9d2c4] bg-[#faf8f4] p-3.5 space-y-2.5">
+            <div className="space-y-2.5 rounded-xl border border-[#e3e0d8] bg-white p-4">
               <div className="flex items-center gap-2">
                 <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#827b6f]" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#858178]" />
                   <input
                     type="text"
                     value={citeQuery}
                     onChange={(e) => setCiteQuery(e.target.value)}
-                    placeholder="搜索要挂载引用的站内砖块…"
-                    className="w-full rounded-lg border border-[#d1c9ba] bg-white py-1.5 pl-8 pr-3 text-xs focus:border-[#1a1916] focus:outline-none"
+                    placeholder="Search bricks to cite…"
+                    className="w-full rounded-lg border border-[#e3e0d8] bg-[#faf9f6] py-1.5 pl-8 pr-3 text-[13.5px] focus:border-[#141413] focus:bg-white focus:outline-none"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => setCitePickerOpen(false)}
-                  className="rounded-lg p-1.5 text-[#6f685c] hover:bg-[#ece6db]"
+                  className="rounded-lg p-1.5 text-[#6d6a63] hover:bg-[#f5f4ef]"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
               {citeSearching ? (
-                <p className="text-xs text-[#827b6f]">搜索中…</p>
+                <p className="text-[13px] text-[#858178]">Searching…</p>
               ) : citeResults.length === 0 ? (
-                <p className="text-xs text-[#827b6f]">未找到匹配砖块。</p>
+                <p className="text-[13px] text-[#858178]">No matching bricks.</p>
               ) : (
                 <ul className="space-y-1.5">
                   {citeResults.map((b) => {
@@ -1250,9 +864,7 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
                           type="button"
                           onClick={() => {
                             if (selected) {
-                              setCitedBricks((prev) =>
-                                prev.filter((x) => x.id !== b.id)
-                              );
+                              setCitedBricks((prev) => prev.filter((x) => x.id !== b.id));
                             } else if (citedBricks.length < 8) {
                               setCitedBricks((prev) => [
                                 ...prev,
@@ -1260,18 +872,18 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
                               ]);
                             }
                           }}
-                          className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
+                          className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-[13.5px] transition-colors ${
                             selected
-                              ? "border-[#1d6a52] bg-[#ebf6f1] text-[#1d6a52]"
-                              : "border-[#e5dfd3] bg-white text-[#1a1916] hover:border-[#c8bfb0]"
+                              ? "bg-[#edf7f3] text-[#0d6e52]"
+                              : "hover:bg-[#f7f6f2] text-[#141413]"
                           }`}
                         >
-                          <span className="inline-flex min-w-0 items-center gap-2">
-                            <CategoryBadge category={b.category} showEn={false} />
+                          <span className="inline-flex min-w-0 items-center gap-2.5">
+                            <WingLabel category={b.category} size="xs" />
                             <span className="truncate font-medium">{b.title}</span>
                           </span>
-                          <span className="shrink-0">
-                            {selected ? "已挂" : "挂载"}
+                          <span className="shrink-0 text-[12.5px]">
+                            {selected ? "Cited" : "Cite"}
                           </span>
                         </button>
                       </li>
@@ -1283,25 +895,21 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
           )}
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1 rounded-lg border border-[#e5dfd3] bg-[#faf8f4] p-1 text-xs">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex items-center gap-1 rounded-lg bg-[#efede6] p-1 text-[13px]">
                 {(
                   [
-                    { value: "none", label: "普通讨论" },
-                    { value: "worked", label: "实测有效" },
-                    { value: "caveat", label: "注意条件" },
+                    { value: "none", label: "Note" },
+                    { value: "worked", label: "Worked" },
+                    { value: "caveat", label: "Caveat" },
                   ] as const
                 ).map((opt) => (
                   <label
                     key={opt.value}
                     className={`cursor-pointer rounded-md px-2.5 py-1 font-medium transition-colors ${
                       feedbackTag === opt.value
-                        ? opt.value === "worked"
-                          ? "bg-[#ebf6f1] text-[#1d6a52]"
-                          : opt.value === "caveat"
-                          ? "bg-[#fef5e9] text-[#9a530d]"
-                          : "bg-white text-[#1a1916] shadow-xs"
-                        : "text-[#6f685c] hover:text-[#1a1916]"
+                        ? "bg-white text-[#141413] shadow-xs"
+                        : "text-[#6d6a63] hover:text-[#141413]"
                     }`}
                   >
                     <input
@@ -1320,68 +928,68 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
               <button
                 type="button"
                 onClick={() => setCitePickerOpen((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#d1c9ba] bg-white px-3 py-1.5 text-xs font-medium text-[#3d3932] hover:bg-[#f3efe7]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#dfddd5] bg-white px-3 py-1.5 text-[13.5px] font-medium text-[#3d3b37] hover:bg-[#f5f4ef]"
               >
                 <Plus className="h-3.5 w-3.5" />
-                顺手挂砖（引用站内砖）
+                <span>Cite a brick</span>
               </button>
             </div>
 
             <button
               type="submit"
               disabled={commentSubmitting}
-              className="rounded-lg bg-[#1a1916] px-5 py-2 text-sm font-medium text-[#faf8f4] hover:bg-[#32302b] disabled:opacity-50"
+              className="rounded-lg bg-[#141413] px-5 py-2 text-[14px] font-medium text-white hover:bg-[#2c2b28] disabled:opacity-50"
             >
-              {commentSubmitting ? "发送中..." : "发布评论"}
+              {commentSubmitting ? "Posting..." : "Post reply"}
             </button>
           </div>
         </form>
       </section>
 
-      {/* Collect into My World Modal */}
+      {/* Save to My World Modal */}
       {colOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-2xl border border-[#e5dfd3] bg-[#faf8f4] p-6 shadow-xl">
+          <div className="w-full max-w-md rounded-2xl border border-[#e6e4dc] bg-white p-6 shadow-xl">
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="font-serif-editorial text-xl font-bold text-[#1a1916]">
-                收入我的世界
+              <h3 className="font-serif-editorial text-xl font-bold text-[#141413]">
+                Save to My World
               </h3>
               <button
                 type="button"
                 onClick={() => setColOpen(false)}
-                className="rounded-lg p-1.5 text-[#6f685c] hover:bg-[#ece6db]"
+                className="rounded-lg p-1.5 text-[#76736c] hover:bg-[#f5f4ef]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <p className="mb-4 text-xs text-[#6f685c]">
-              选择要收录的私人分组；之后可在「我的世界」添加仅自己可见的私人笔记并导出 Obsidian ZIP。
+            <p className="mb-4 text-[13.5px] text-[#6d6a63]">
+              Add this brick to one of your private collections to keep private notes and export to Obsidian.
             </p>
 
             {colError && (
-              <div className="mb-3 rounded-lg border border-[#e8bdb7] bg-[#fdf2f0] px-3 py-2 text-xs text-[#9c2b23]">
+              <div className="mb-3 rounded-lg bg-[#fdf2f0] px-3 py-2 text-xs text-[#9c2b23]">
                 {colError}
               </div>
             )}
 
             {colLoading ? (
-              <p className="py-6 text-center text-sm text-[#827b6f]">加载分组中…</p>
+              <p className="py-6 text-center text-sm text-[#858178]">Loading collections…</p>
             ) : collections.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#d1c9ba] bg-white p-5 text-center text-sm text-[#6f685c]">
-                你还没有世界分组，请前往{" "}
+              <div className="rounded-xl bg-[#f7f6f2] p-5 text-center text-sm text-[#57554f]">
+                No collections yet. Create one in{" "}
                 <Link
                   href="/world"
                   onClick={() => setColOpen(false)}
-                  className="text-[#1e3a5f] underline"
+                  className="font-medium text-[#141413] underline"
                 >
-                  我的世界
-                </Link>{" "}
-                创建。
+                  My World
+                </Link>
+                .
               </div>
             ) : (
               <ul className="max-h-72 space-y-2 overflow-y-auto">
@@ -1396,18 +1004,18 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
                         onClick={() => void handleToggleInCollection(col.id)}
                         className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors ${
                           included
-                            ? "border-[#1d6a52] bg-[#ebf6f1] text-[#1d6a52]"
-                            : "border-[#e5dfd3] bg-white text-[#1a1916] hover:border-[#c8bfb0]"
+                            ? "border-[#0d6e52] bg-[#edf7f3] text-[#0d6e52]"
+                            : "border-[#eae8e1] bg-white text-[#141413] hover:bg-[#f7f6f2]"
                         }`}
                       >
                         <div className="min-w-0">
                           <div className="truncate text-sm font-medium">{col.name}</div>
                           <div className="text-xs opacity-75 tabular-nums">
-                            已收录 {col.brick_ids.length} 块砖
+                            {col.brick_ids.length} bricks saved
                           </div>
                         </div>
                         <span className="ml-3 shrink-0 text-xs font-medium">
-                          {busy ? "处理中…" : included ? "已收录 · 移除" : "收入"}
+                          {busy ? "Saving…" : included ? "Saved · Remove" : "Add"}
                         </span>
                       </button>
                     </li>
@@ -1420,16 +1028,16 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
               <Link
                 href="/world"
                 onClick={() => setColOpen(false)}
-                className="text-xs font-medium text-[#1e3a5f] hover:underline"
+                className="text-[13.5px] font-medium text-[#141413] hover:underline"
               >
-                前往管理我的世界 →
+                Manage My World →
               </Link>
               <button
                 type="button"
                 onClick={() => setColOpen(false)}
-                className="rounded-lg border border-[#d1c9ba] bg-white px-4 py-1.5 text-sm text-[#3d3932] hover:bg-[#f3efe7]"
+                className="rounded-lg bg-[#141413] px-4 py-1.5 text-sm font-medium text-white hover:bg-[#2c2b28]"
               >
-                完成
+                Done
               </button>
             </div>
           </div>
