@@ -176,3 +176,15 @@ export interface BrickListQuery {
   limit?: number;
   offset?: number;
 }
+
+export interface FeedQuotePreview {
+  direction: "outgoing" | "incoming";
+  relation: LinkRelation;
+  note: string | null;
+  brick: {
+    id: string;
+    category: BrickCategory;
+    title: string;
+    author: MemberSummary;
+  };
+}

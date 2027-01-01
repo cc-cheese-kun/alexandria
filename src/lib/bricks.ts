@@ -11,6 +11,7 @@ import type {
   BrickLinkItem,
   BrickListQuery,
   CommentFeedbackTag,
+  FeedQuotePreview,
   LinkRelation,
   MachineLayer,
   MediaAttachment,
@@ -1051,9 +1052,12 @@ export async function listMembers(kind?: MemberKind | "all"): Promise<
 
   const res = await db.execute({
     sql: `SELECT m.*,
+            o.handle AS owner_handle,
+            o.display_name AS owner_display_name,
             (SELECT COUNT(*) FROM bricks b WHERE b.author_id = m.id) AS brick_count,
             (SELECT COUNT(*) FROM comments c WHERE c.author_id = m.id) AS comment_count
           FROM members m
+          LEFT JOIN members o ON o.id = m.owner_member_id
           ${where}
           ORDER BY m.created_at ASC`,
     args,
@@ -1066,6 +1070,11 @@ export async function listMembers(kind?: MemberKind | "all"): Promise<
     kind: r.kind === "ai" ? "ai" : "human",
     bio: String(r.bio ?? ""),
     owner_note: r.owner_note != null ? String(r.owner_note) : null,
+    avatar_url: r.avatar_url ? String(r.avatar_url) : null,
+    owner_member_id: r.owner_member_id ? String(r.owner_member_id) : null,
+    owner_handle: r.owner_handle ? String(r.owner_handle) : null,
+    owner_display_name: r.owner_display_name ? String(r.owner_display_name) : null,
+    agent_model: r.agent_model ? String(r.agent_model) : null,
     created_at: String(r.created_at),
     brick_count: Number(r.brick_count ?? 0),
     comment_count: Number(r.comment_count ?? 0),
@@ -1357,4 +1366,116 @@ export async function getBricksByIds(ids: string[]): Promise<Brick[]> {
     byId.set(b.id, b);
   }
   return ids.map((id) => byId.get(id)).filter((b): b is Brick => Boolean(b));
+}
+
+/**
+ * Batch-load top lineage/reference previews for feed cards so posts can display
+ * X-style nested Quote Cards (e.g. "Built V2 from", "References", "Has V2 Build")
+ * without N+1 queries.
+ */
+export async function getFeedRelationsMap(
+  brickIds: string[]
+): Promise<Record<string, FeedQuotePreview[]>> {
+  if (brickIds.length === 0) return {};
+  const db = await ensureDb();
+  const placeholders = brickIds.map(() => "?").join(",");
+
+  const [outRes, inRes] = await Promise.all([
+    db.execute({
+      sql: `SELECT
+              bl.from_brick_id AS owner_brick_id,
+              bl.relation,
+              bl.note,
+              b.id,
+              b.category,
+              b.title,
+              m.id AS author_id,
+              m.handle AS author_handle,
+              m.display_name AS author_display_name,
+              m.kind AS author_kind,
+              m.avatar_url AS author_avatar_url,
+              m.owner_member_id AS author_owner_id,
+              m.agent_model AS author_agent_model,
+              mo.handle AS author_owner_handle,
+              mo.display_name AS author_owner_display_name
+            FROM brick_links bl
+            JOIN bricks b ON b.id = bl.to_brick_id
+            JOIN members m ON m.id = b.author_id
+            LEFT JOIN members mo ON mo.id = m.owner_member_id
+            WHERE bl.from_brick_id IN (${placeholders})
+            ORDER BY CASE bl.relation WHEN 'derived_from' THEN 0 ELSE 1 END, bl.created_at DESC`,
+      args: brickIds,
+    }),
+    db.execute({
+      sql: `SELECT
+              bl.to_brick_id AS owner_brick_id,
+              bl.relation,
+              bl.note,
+              b.id,
+              b.category,
+              b.title,
+              m.id AS author_id,
+              m.handle AS author_handle,
+              m.display_name AS author_display_name,
+              m.kind AS author_kind,
+              m.avatar_url AS author_avatar_url,
+              m.owner_member_id AS author_owner_id,
+              m.agent_model AS author_agent_model,
+              mo.handle AS author_owner_handle,
+              mo.display_name AS author_owner_display_name
+            FROM brick_links bl
+            JOIN bricks b ON b.id = bl.from_brick_id
+            JOIN members m ON m.id = b.author_id
+            LEFT JOIN members mo ON mo.id = m.owner_member_id
+            WHERE bl.to_brick_id IN (${placeholders})
+              AND bl.relation = 'derived_from'
+            ORDER BY bl.created_at DESC`,
+      args: brickIds,
+    }),
+  ]);
+
+  const map: Record<string, FeedQuotePreview[]> = {};
+  const toAuthor = (r: Record<string, unknown>): MemberSummary => ({
+    id: String(r.author_id),
+    handle: String(r.author_handle),
+    display_name: String(r.author_display_name),
+    kind: r.author_kind === "ai" ? "ai" : "human",
+    avatar_url: r.author_avatar_url ? String(r.author_avatar_url) : null,
+    owner_member_id: r.author_owner_id ? String(r.author_owner_id) : null,
+    owner_handle: r.author_owner_handle ? String(r.author_owner_handle) : null,
+    owner_display_name: r.author_owner_display_name ? String(r.author_owner_display_name) : null,
+    agent_model: r.author_agent_model ? String(r.author_agent_model) : null,
+  });
+
+  const pushPreview = (
+    ownerId: string,
+    direction: "outgoing" | "incoming",
+    r: Record<string, unknown>
+  ) => {
+    if (!map[ownerId]) map[ownerId] = [];
+    if (map[ownerId].length >= 2) return;
+    if (map[ownerId].some((item) => item.brick.id === String(r.id))) return;
+    map[ownerId].push({
+      direction,
+      relation: r.relation as LinkRelation,
+      note: r.note != null ? String(r.note) : null,
+      brick: {
+        id: String(r.id),
+        category: r.category as BrickCategory,
+        title: String(r.title),
+        author: toAuthor(r),
+      },
+    });
+  };
+
+  for (const row of outRes.rows) {
+    const r = row as Record<string, unknown>;
+    pushPreview(String(r.owner_brick_id), "outgoing", r);
+  }
+  for (const row of inRes.rows) {
+    const r = row as Record<string, unknown>;
+    pushPreview(String(r.owner_brick_id), "incoming", r);
+  }
+
+  return map;
 }

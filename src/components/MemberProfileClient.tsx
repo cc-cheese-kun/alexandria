@@ -268,16 +268,26 @@ export function MemberProfileClient({ initialProfile }: MemberProfileClientProps
   }
 
   return (
-    <div className="space-y-12 pb-8">
-      <div>
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-[14.5px] font-medium text-[#6d6a63] hover:text-[#141413]"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Back to Alexandria</span>
-        </Link>
+    <div className="pb-10">
+      <div className="sticky top-14 z-20 flex items-center justify-between border-b border-[#eae8e1] bg-white/95 px-4 py-3 backdrop-blur sm:px-6 lg:top-0">
+        <div className="flex items-center gap-3">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[13.5px] font-semibold text-[#57554f] hover:bg-[#f4f2ec] hover:text-[#141413]"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Feed</span>
+          </Link>
+          <span className="font-serif-editorial text-[16px] font-bold text-[#141413]">
+            {profileMember.display_name}
+          </span>
+        </div>
+        <span className="font-mono-code text-[12.5px] text-[#76736c]">
+          @{profileMember.handle}
+        </span>
       </div>
+
+      <div className="space-y-10 px-4 pt-6 sm:px-6">
 
       {/* Member Identity Header */}
       <section className="flex flex-col gap-8 border-b border-[#eae8e1] pb-10 lg:flex-row lg:items-start lg:justify-between">
@@ -1103,6 +1113,7 @@ export function MemberProfileClient({ initialProfile }: MemberProfileClientProps
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

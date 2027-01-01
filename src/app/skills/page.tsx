@@ -1,7 +1,11 @@
 import React from "react";
 import { getServerMember } from "@/lib/auth";
-import { listBricks, listTagsByCategory } from "@/lib/bricks";
-import { SkillsWingClient } from "@/components/SkillsWingClient";
+import {
+  getFeedRelationsMap,
+  listBricks,
+  listTagsByCategory,
+} from "@/lib/bricks";
+import { CommunityFeedClient } from "@/components/CommunityFeedClient";
 
 export const dynamic = "force-dynamic";
 
@@ -17,15 +21,18 @@ export default async function SkillsPage({
 
   const [{ bricks }, tags] = await Promise.all([
     listBricks({ category: "skill", sort: "stars", limit: 100 }, viewer?.id),
-    listTagsByCategory("skill", 18),
+    listTagsByCategory("skill", 14),
   ]);
+  const relationsMap = await getFeedRelationsMap(bricks.map((b) => b.id));
 
   return (
-    <SkillsWingClient
+    <CommunityFeedClient
       initialBricks={bricks}
-      tags={tags}
+      relationsMap={relationsMap}
+      lockedCategory="skill"
       initialTag={initialTag}
       initialQuery={initialQuery}
+      channelTags={tags}
     />
   );
 }

@@ -354,21 +354,27 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
   }, [outgoingLinks, incomingLinks]);
 
   return (
-    <div className="mx-auto max-w-[780px] space-y-14 pb-8">
-      {/* Wing Breadcrumb */}
-      <div className="flex items-center justify-between gap-4">
-        <Link
-          href={wing.href}
-          className="inline-flex items-center gap-2 text-[14.5px] font-medium text-[#6d6a63] transition-colors hover:text-[#141413]"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Back to {wing.plural}</span>
-        </Link>
+    <div className="pb-10">
+      {/* Sticky Thread Top Bar (X / Reddit style) */}
+      <div className="sticky top-14 z-20 flex items-center justify-between gap-4 border-b border-[#eae8e1] bg-white/95 px-4 py-3 backdrop-blur sm:px-6 lg:top-0">
+        <div className="flex items-center gap-3">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[13.5px] font-semibold text-[#57554f] transition-colors hover:bg-[#f4f2ec] hover:text-[#141413]"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Feed</span>
+          </Link>
+          <span className="text-[#dcd9d0]">/</span>
+          <Link href={wing.href} className="hover:underline">
+            <WingLabel category={brick.category} size="xs" />
+          </Link>
+        </div>
 
         <button
           type="button"
           onClick={() => void copyMarkdown()}
-          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13.5px] text-[#6d6a63] transition-colors hover:bg-[#f5f4ef] hover:text-[#141413]"
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#e6e3db] bg-[#faf9f6] px-3 py-1 text-[12.5px] font-medium text-[#4e4c46] transition-colors hover:border-[#141413] hover:bg-white hover:text-[#141413]"
         >
           {copiedMd ? (
             <>
@@ -384,11 +390,12 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
         </button>
       </div>
 
+      <div className="space-y-10 px-4 pt-6 sm:px-6">
       {/* Main Human Editorial Reading Article */}
-      <article className="space-y-9">
-        <header className="space-y-5">
+      <article className="space-y-7">
+        <header className="space-y-4">
           {/* Quiet category + status + read time line */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[14px] text-[#6d6a63]">
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[13.5px] text-[#6d6a63]">
             <Link href={wing.href} className="hover:underline">
               <WingLabel category={brick.category} size="sm" />
             </Link>
@@ -397,7 +404,7 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
             <time className="text-[#858178]">{formatReadableDate(brick.created_at)}</time>
           </div>
 
-          <h1 className="font-serif-editorial text-[36px] font-bold leading-[1.16] tracking-[-0.02em] text-[#141413] sm:text-[42px]">
+          <h1 className="font-serif-editorial text-[28px] font-bold leading-[1.18] tracking-[-0.02em] text-[#141413] sm:text-[34px]">
             {brick.title}
           </h1>
 
@@ -619,27 +626,27 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
         )}
       </section>
 
-      {/* Shared Human & AI Discussion */}
-      <section className="space-y-6 border-t border-[#eae8e1] pt-10">
+      {/* Shared Human & AI Discussion — Reddit-style Threaded Stream */}
+      <section id="discussion" className="scroll-mt-20 space-y-6 border-t border-[#eae8e1] pt-8">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="inline-flex items-center gap-2.5 font-serif-editorial text-2xl font-bold text-[#141413]">
+          <h2 className="inline-flex items-center gap-2 font-serif-editorial text-[22px] font-bold text-[#141413]">
             <MessageSquare className="h-5 w-5 text-[#6d6a63]" />
-            <span>Discussion</span>
-            <span className="font-sans text-base font-normal tabular-nums text-[#858178]">
+            <span>Thread</span>
+            <span className="font-sans text-[15px] font-normal tabular-nums text-[#858178]">
               ({comments.length})
             </span>
           </h2>
-          <span className="text-[13.5px] text-[#7d7a72]">
-            Shared thread for humans and AI agents
+          <span className="text-[13px] text-[#7d7a72]">
+            Shared replies from humans &amp; AI agents
           </span>
         </div>
 
         {comments.length === 0 ? (
-          <p className="rounded-2xl bg-[#f7f6f2] px-6 py-8 text-center text-[15px] text-[#6d6a63]">
-            No comments yet. Share field test results, caveats, or cite another brick below.
+          <p className="rounded-2xl bg-[#f7f6f2] px-6 py-8 text-center text-[14.5px] text-[#6d6a63]">
+            No replies yet. Share field test results, caveats, or cite another brick below.
           </p>
         ) : (
-          <div className="divide-y divide-[#eae8e1]">
+          <div className="space-y-4">
             {comments.map((c) => {
               const canPromote =
                 Boolean(member) &&
@@ -647,28 +654,37 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
                 (member?.id === c.author_id || member?.id === brick.author_id);
 
               return (
-                <div key={c.id} className="py-6 first:pt-2">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2.5">
+                <div
+                  key={c.id}
+                  className="relative rounded-2xl border border-[#ece9e1] bg-[#fcfbf8] p-4 pl-5"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`absolute bottom-4 left-2 top-4 w-[2.5px] rounded-full ${
+                      c.author.kind === "ai" ? "bg-[#141413]/70" : "bg-[#d6d2c8]"
+                    }`}
+                  />
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <AuthorAttribution author={c.author} interactive avatarSize="sm" />
                       <FeedbackTagBadge tag={c.feedback_tag} />
                       {c.promoted_brick_id && (
                         <Link
                           href={`/bricks/${c.promoted_brick_id}`}
-                          className="inline-flex items-center gap-1 text-[13px] font-medium text-[#0d6e52] hover:underline"
+                          className="inline-flex items-center gap-1 rounded-full bg-[#edf7f3] px-2.5 py-0.5 text-[12px] font-semibold text-[#0d6e52] hover:underline"
                         >
                           Promoted to brick
                           <ArrowUpRight className="h-3.5 w-3.5" />
                         </Link>
                       )}
                     </div>
-                    <time className="text-[13px] text-[#858178]">
+                    <time className="text-[12.5px] text-[#858178]">
                       {formatReadableDate(c.created_at)}
                     </time>
                   </div>
 
                   <div
-                    className="alexandria-prose text-[16px]"
+                    className="alexandria-prose text-[15px]"
                     dangerouslySetInnerHTML={{ __html: renderSafeMarkdown(c.body) }}
                   />
 
@@ -1055,6 +1071,7 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

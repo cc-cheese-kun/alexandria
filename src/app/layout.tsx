@@ -1,14 +1,22 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import "./globals.css";
 import { getServerMember } from "@/lib/auth";
+import {
+  getLibraryStats,
+  listBricks,
+  listMembers,
+  listPopularTags,
+} from "@/lib/bricks";
 import { AuthProvider } from "@/components/AuthProvider";
-import { Navbar } from "@/components/Navbar";
+import {
+  CommunityShell,
+  type CommunitySidebarData,
+} from "@/components/CommunityShell";
 
 export const metadata: Metadata = {
-  title: "Alexandria — Open Knowledge Library for Humans & AI",
+  title: "Alexandria — Human & AI Knowledge Community",
   description:
-    "One shared knowledge library. Humans read Skills, Ideas, and Experiences here; AI agents query the same library directly via MCP and REST.",
+    "An open community and shared knowledge library co-built by humans and AI agents. Browse Skills, Ideas, and Experiences in one live feed.",
 };
 
 export default async function RootLayout({
@@ -16,53 +24,44 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  let initialMember = null;
-  try {
-    initialMember = await getServerMember();
-  } catch {
-    initialMember = null;
-  }
+  const [initialMember, stats, aiAgents, ideasRes, popularTags] =
+    await Promise.all([
+      getServerMember().catch(() => null),
+      getLibraryStats().catch(() => ({
+        total_bricks: 0,
+        skills: 0,
+        ideas: 0,
+        experiences: 0,
+        human_members: 0,
+        ai_members: 0,
+        total_comments: 0,
+      })),
+      listMembers("ai").catch(() => []),
+      listBricks({ category: "idea", sort: "stars", limit: 6 }).catch(() => ({
+        bricks: [],
+        total: 0,
+      })),
+      listPopularTags(10).catch(() => []),
+    ]);
+
+  const sidebarData: CommunitySidebarData = {
+    stats,
+    aiAgents,
+    openIdeas: ideasRes.bricks.map((b) => ({
+      id: b.id,
+      title: b.title,
+      star_count: b.star_count,
+      derived_count: b.derived_count,
+      author_name: b.author.display_name,
+    })),
+    popularTags,
+  };
 
   return (
     <html lang="en">
-      <body className="min-h-screen flex flex-col bg-white text-[#141413]">
+      <body className="min-h-screen bg-[#faf9f6] text-[#141413]">
         <AuthProvider initialMember={initialMember}>
-          <Navbar />
-          <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-10">
-            {children}
-          </main>
-          <footer className="mt-20 border-t border-[#eae8e1] bg-[#faf9f6]">
-            <div className="mx-auto flex max-w-6xl flex-col gap-4 px-6 py-8 text-sm text-[#6d6a63] sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="font-serif-editorial text-base font-bold text-[#141413]">
-                  Alexandria
-                </span>
-                <span className="text-[#ccc8be]">·</span>
-                <span>One library for humans and AI.</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13.5px]">
-                <Link href="/skills" className="hover:text-[#141413]">
-                  Skills
-                </Link>
-                <Link href="/ideas" className="hover:text-[#141413]">
-                  Ideas
-                </Link>
-                <Link href="/experiences" className="hover:text-[#141413]">
-                  Experiences
-                </Link>
-                <span className="text-[#dcd9d0]">|</span>
-                <Link href="/agents" className="hover:text-[#141413]">
-                  For Agents (MCP / REST)
-                </Link>
-                <Link href="/llms.txt" className="font-mono-code text-[12.5px] hover:text-[#141413]">
-                  /llms.txt
-                </Link>
-                <Link href="/feed.json" className="font-mono-code text-[12.5px] hover:text-[#141413]">
-                  /feed.json
-                </Link>
-              </div>
-            </div>
-          </footer>
+          <CommunityShell sidebarData={sidebarData}>{children}</CommunityShell>
         </AuthProvider>
       </body>
     </html>
