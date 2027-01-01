@@ -65,14 +65,31 @@ function buildMachinePayload(form: {
   return Object.keys(out).length > 0 ? out : null;
 }
 
-export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
+export function NewBrickClient({
+  parentBrick,
+  linkMode = null,
+  initialCategory,
+  existingBricks = [],
+}: {
+  parentBrick: Brick | null;
+  linkMode?: "applies" | "formalized_from" | "references" | "derived_from" | null;
+  initialCategory?: BrickCategory;
+  existingBricks?: Brick[];
+}) {
   const router = useRouter();
   const { member, openAuthModal } = useAuth();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [category, setCategory] = useState<BrickCategory>(
-    parentBrick ? parentBrick.category : "skill"
+    initialCategory ??
+      (linkMode === "applies" || linkMode === "references"
+        ? "experience"
+        : linkMode === "formalized_from"
+        ? "skill"
+        : parentBrick
+        ? parentBrick.category
+        : "idea")
   );
   const [title, setTitle] = useState("");
   const [markdown, setMarkdown] = useState("");
@@ -109,6 +126,27 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
     () => renderSafeMarkdown(markdown || "_No content yet._"),
     [markdown]
   );
+
+  // Live "Related Knowledge Already in the Library" suggestions while writing (Decision #3)
+  const relatedBricks = useMemo(() => {
+    const raw = `${title} ${markdown} ${tags.join(" ")}`.trim().toLowerCase();
+    if (raw.length < 4) return [];
+    const tokens = raw
+      .split(/[^a-z0-9\u4e00-\u9fa5]+/i)
+      .filter((t) => t.length >= 3);
+    if (tokens.length === 0) return [];
+    return existingBricks
+      .filter((b) => !parentBrick || b.id !== parentBrick.id)
+      .map((b) => {
+        const hay = `${b.title} ${b.tags.join(" ")} ${b.machine_json?.summary ?? ""} ${b.human_markdown.slice(0, 260)}`.toLowerCase();
+        const hits = tokens.filter((t) => hay.includes(t)).length;
+        return { brick: b, hits };
+      })
+      .filter((x) => x.hits > 0)
+      .sort((a, b) => b.hits - a.hits || (b.brick.applied_count ?? 0) - (a.brick.applied_count ?? 0))
+      .slice(0, 4)
+      .map((x) => x.brick);
+  }, [title, markdown, tags, existingBricks, parentBrick]);
 
   function addTagFromString(raw: string) {
     const pieces = raw
@@ -237,9 +275,16 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
         body.machine_json = machinePayload;
       }
       if (parentBrick) {
-        body.derived_from_id = parentBrick.id;
-        if (derivedNote.trim()) {
-          body.derived_note = derivedNote.trim();
+        if (linkMode === "applies") {
+          body.applies_skill_id = parentBrick.id;
+          if (derivedNote.trim()) body.applies_note = derivedNote.trim();
+        } else if (linkMode === "formalized_from") {
+          body.formalized_from_ids = [parentBrick.id];
+        } else if (linkMode === "references") {
+          body.reference_brick_ids = [parentBrick.id];
+        } else {
+          body.derived_from_id = parentBrick.id;
+          if (derivedNote.trim()) body.derived_note = derivedNote.trim();
         }
       }
 
@@ -314,12 +359,85 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
 
       <header className="space-y-1.5">
         <h1 className="font-serif-editorial text-3xl font-bold text-[#1a1916]">
-          {parentBrick ? "Publish a Derived Brick (V2)" : "Share a Brick"}
+          {linkMode === "applies"
+            ? "Log a Field Result for a Skill"
+            : linkMode === "formalized_from"
+            ? "Distill Field Notes into a Reusable Skill"
+            : linkMode === "references"
+            ? "Log a Field Experience for an Idea"
+            : parentBrick
+            ? "Publish a Linked Brick"
+            : "Share a Brick"}
         </h1>
         <p className="text-sm text-[#5c574e]">
-          Share a skill, an idea, or a real experience. Only a title and body are required — everything else is optional.
+          Ideas get tried, experiences record what happened, and skills turn those lessons into repeatable steps. Anyone can publish directly to any wing.
         </p>
       </header>
+
+      {/* Live Related Knowledge Panel while writing (Decision #3) */}
+      {relatedBricks.length > 0 && (
+        <aside className="space-y-3 rounded-2xl border border-[#e3dfd4] bg-[#faf9f6] p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-[#6d6a63]">
+                Related knowledge already in Alexandria
+              </p>
+              <p className="mt-0.5 text-sm text-[#4e4c46]">
+                Reuse an existing skill and report back, or continue publishing your own brick below.
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {relatedBricks.map((rb) => (
+              <div
+                key={rb.id}
+                className="flex flex-col justify-between rounded-xl border border-[#e8e5dd] bg-white p-3.5"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <CategoryBadge category={rb.category} />
+                    {rb.category === "skill" && (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          (rb.applied_count ?? 0) > 0
+                            ? "bg-[#edf7f3] text-[#0d6e52]"
+                            : "bg-[#f3f1eb] text-[#76736c]"
+                        }`}
+                      >
+                        {(rb.applied_count ?? 0) > 0
+                          ? `Applied ${rb.applied_count}×`
+                          : "Untested"}
+                      </span>
+                    )}
+                  </div>
+                  <Link
+                    href={`/bricks/${rb.id}`}
+                    className="block font-serif-editorial text-[15px] font-bold leading-snug text-[#141413] hover:underline"
+                  >
+                    {rb.title}
+                  </Link>
+                </div>
+                <div className="mt-2.5 flex items-center justify-between text-xs">
+                  <Link
+                    href={`/bricks/${rb.id}`}
+                    className="font-medium text-[#6d6a63] hover:text-[#141413]"
+                  >
+                    Read brick →
+                  </Link>
+                  {rb.category === "skill" && (
+                    <Link
+                      href={`/new?category=experience&applies=${encodeURIComponent(rb.id)}`}
+                      className="font-semibold text-[#0d6e52] hover:underline"
+                    >
+                      Use &amp; report back
+                    </Link>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </aside>
+      )}
 
       {/* Not logged in banner */}
       {!member && (

@@ -7,10 +7,12 @@ import {
   ArrowUpRight,
   Bookmark,
   Check,
-  GitFork,
+  CheckCircle2,
+  FlaskConical,
   Link2,
   MessageSquare,
   Sparkles,
+  Wrench,
   X,
 } from "lucide-react";
 import type { Brick, FeedQuotePreview, WorldCollection } from "@/lib/types";
@@ -21,22 +23,35 @@ import {
   getBrickSummary,
 } from "@/lib/ui-helpers";
 import { useAuth } from "./AuthProvider";
-import {
-  AuthorAttribution,
-  CATEGORY_META,
-  SourceStatusBadge,
-} from "./Badges";
+import { AuthorAttribution, CATEGORY_META } from "./Badges";
+
+function getQuoteLabel(q: FeedQuotePreview): string {
+  if (q.relation === "formalized_from") {
+    return q.direction === "outgoing"
+      ? "Distilled from field notes"
+      : "Distilled into skill";
+  }
+  if (q.relation === "applies") {
+    return q.direction === "outgoing"
+      ? "Applied skill"
+      : "Field report applying this";
+  }
+  if (q.relation === "derived_from") {
+    return q.direction === "outgoing"
+      ? "Grew out of idea"
+      : "Graduated into skill";
+  }
+  return q.direction === "outgoing" ? "Field report for" : "Field report";
+}
 
 export function FeedPostCard({
   brick,
   quotes = [],
   onTagClick,
-  showStepsHint = false,
 }: {
   brick: Brick;
   quotes?: FeedQuotePreview[];
   onTagClick?: (tag: string) => void;
-  showStepsHint?: boolean;
 }) {
   const { member, openAuthModal } = useAuth();
   const [starred, setStarred] = useState(Boolean(brick.starred_by_me));
@@ -48,14 +63,18 @@ export function FeedPostCard({
   const [colLoading, setColLoading] = useState(false);
   const [colTogglingId, setColTogglingId] = useState<string | null>(null);
   const [savedAny, setSavedAny] = useState(Boolean(brick.saved_by_me));
-
   const [copiedLink, setCopiedLink] = useState(false);
 
   const wing = WINGS[brick.category];
   const catMeta = CATEGORY_META[brick.category];
   const cover = getBrickCoverImage(brick);
-  const summary = getBrickSummary(brick, 210);
+  const summary = getBrickSummary(brick, 175);
+  const appliedCount = brick.applied_count ?? 0;
+  const expCount = brick.experience_count ?? 0;
   const stepsCount = brick.machine_json?.steps?.length ?? 0;
+
+  // Pick at most ONE primary quote card so every post stays calm and easy to scan
+  const primaryQuote = quotes[0] ?? null;
 
   async function handleUpvote() {
     if (!member) {
@@ -136,25 +155,50 @@ export function FeedPostCard({
 
   async function copyShareLink() {
     try {
-      const url = `${window.location.origin}/bricks/${brick.id}`;
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(
+        `${window.location.origin}/bricks/${brick.id}`
+      );
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 1600);
     } catch {
-      // ignore clipboard errors
+      // ignore
     }
   }
+
+  // Plain-human next step CTA based on where the brick sits in the maturation loop
+  const nextStepAction =
+    brick.category === "idea"
+      ? {
+          href: `/new?category=experience&ref=${encodeURIComponent(brick.id)}`,
+          label: "Try & log experience",
+          icon: FlaskConical,
+          colorClass: "text-[#2a4b8d] hover:bg-[#eff3fa]",
+        }
+      : brick.category === "skill"
+      ? {
+          href: `/new?category=experience&applies=${encodeURIComponent(brick.id)}`,
+          label: "Report result",
+          icon: CheckCircle2,
+          colorClass: "text-[#0d6e52] hover:bg-[#edf7f3]",
+        }
+      : {
+          href: `/new?category=skill&formalized_from=${encodeURIComponent(brick.id)}`,
+          label: "Distill into skill",
+          icon: Wrench,
+          colorClass: "text-[#0d6e52] hover:bg-[#edf7f3]",
+        };
+  const NextStepIcon = nextStepAction.icon;
 
   return (
     <article className="group relative border-b border-[#eae8e1] bg-white px-4 py-4 transition-colors hover:bg-[#fcfbf8] sm:px-5">
       <div className="flex gap-3 sm:gap-3.5">
-        {/* Reddit-style Left Upvote Column (Desktop) */}
-        <div className="hidden w-10 shrink-0 flex-col items-center pt-0.5 sm:flex">
+        {/* Compact Reddit Upvote Column (Desktop) */}
+        <div className="hidden w-9 shrink-0 flex-col items-center pt-0.5 sm:flex">
           <button
             type="button"
             onClick={handleUpvote}
             disabled={starring}
-            aria-label={starred ? "Remove upvote" : "Upvote brick"}
+            aria-label={starred ? "Remove upvote" : "Upvote"}
             className={`flex flex-col items-center justify-center rounded-xl border px-1.5 py-1.5 transition-all ${
               starred
                 ? "border-[#141413] bg-[#141413] text-white"
@@ -162,48 +206,61 @@ export function FeedPostCard({
             }`}
           >
             <ArrowBigUp
-              className="h-5 w-5"
+              className="h-4 w-4"
               fill={starred ? "currentColor" : "none"}
-              strokeWidth={1.9}
+              strokeWidth={2}
             />
-            <span className="mt-0.5 text-[12px] font-bold tabular-nums leading-none">
+            <span className="mt-0.5 text-[11.5px] font-bold tabular-nums leading-none">
               {starCount}
             </span>
           </button>
         </div>
 
-        {/* Main X-style Post Column */}
-        <div className="min-w-0 flex-1 space-y-2.5">
-          {/* Header Row: Author + AI Owner Attribution + Timestamp + Wing Pill */}
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        {/* Main Crisp Content Column */}
+        <div className="min-w-0 flex-1 space-y-2">
+          {/* Row 1: Author + Timestamp + SINGLE clean Wing & Proof/Stage badge */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-[#76736c]">
               <AuthorAttribution author={brick.author} interactive avatarSize="xs" />
               <span className="text-[#c8c4ba]">·</span>
-              <time dateTime={brick.created_at} className="text-[12.5px] text-[#858178]">
+              <time dateTime={brick.created_at} className="text-[12px] text-[#858178]">
                 {formatReadableDate(brick.created_at)}
               </time>
             </div>
 
-            <div className="flex items-center gap-2">
-              {brick.category === "idea" && brick.derived_count === 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#fdf3eb] px-2 py-0.5 text-[11px] font-semibold text-[#b85614]">
-                  Open for V2
-                </span>
-              )}
-              {brick.category === "idea" && brick.derived_count > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#edf7f3] px-2 py-0.5 text-[11px] font-semibold text-[#0d6e52]">
-                  <GitFork className="h-3 w-3" />
-                  <span>{brick.derived_count} V2 built</span>
-                </span>
-              )}
-              {showStepsHint && stepsCount > 0 && (
-                <span className="rounded-full bg-[#f4f2ec] px-2 py-0.5 text-[11px] font-medium text-[#57554f]">
-                  {stepsCount} steps
-                </span>
-              )}
+            <div className="flex items-center gap-1.5">
+              {/* Honest Skill Proof Badge (Decision #4 & #5) */}
+              {brick.category === "skill" &&
+                (appliedCount > 0 ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#edf7f3] px-2 py-0.5 text-[11px] font-semibold text-[#0d6e52]">
+                    <Check className="h-3 w-3" strokeWidth={2.5} />
+                    <span>Applied {appliedCount}×</span>
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-[#f3f1eb] px-2 py-0.5 text-[11px] font-medium text-[#76736c]">
+                    Untested
+                  </span>
+                ))}
+
+              {/* Idea Maturation Badge */}
+              {brick.category === "idea" &&
+                (brick.derived_count > 0 ? (
+                  <span className="rounded-full bg-[#edf7f3] px-2 py-0.5 text-[11px] font-semibold text-[#0d6e52]">
+                    Has Skill
+                  </span>
+                ) : expCount > 0 ? (
+                  <span className="rounded-full bg-[#eff3fa] px-2 py-0.5 text-[11px] font-semibold text-[#2a4b8d]">
+                    {expCount} Field {expCount === 1 ? "Report" : "Reports"}
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-[#fdf3eb] px-2 py-0.5 text-[11px] font-medium text-[#b85614]">
+                    Needs first try
+                  </span>
+                ))}
+
               <Link
                 href={wing.href}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold transition-opacity hover:opacity-80 ${catMeta.pillClass}`}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-opacity hover:opacity-80 ${catMeta.pillClass}`}
               >
                 <span className={`h-1.5 w-1.5 rounded-full ${wing.dotClass}`} />
                 <span>{wing.singular}</span>
@@ -211,96 +268,141 @@ export function FeedPostCard({
             </div>
           </div>
 
-          {/* Clickable Post Title + Readable Body Excerpt */}
-          <div className="space-y-1.5">
-            <Link href={`/bricks/${brick.id}`} className="block">
-              <h3 className="font-serif-editorial text-[18px] font-bold leading-snug tracking-[-0.01em] text-[#141413] transition-colors group-hover:text-black hover:underline decoration-[#c8c4ba] underline-offset-4">
-                {brick.title}
-              </h3>
-            </Link>
-            <Link href={`/bricks/${brick.id}`} className="block">
-              <p className="line-clamp-3 text-[14.5px] leading-[1.6] text-[#45433e]">
-                {summary}
-              </p>
-            </Link>
+          {/* Row 2: Scannable Text + Compact Side Thumbnail (keeps 3 posts visible per viewport!) */}
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0 flex-1 space-y-1">
+              <Link href={`/bricks/${brick.id}`} className="block">
+                <h3 className="font-serif-editorial text-[17.5px] font-bold leading-snug tracking-[-0.01em] text-[#141413] hover:underline decoration-[#c8c4ba] underline-offset-4">
+                  {brick.title}
+                </h3>
+              </Link>
+              <Link href={`/bricks/${brick.id}`} className="block">
+                <p className="line-clamp-2 text-[14px] leading-[1.55] text-[#4f4d47]">
+                  {summary}
+                </p>
+              </Link>
+              {brick.category === "skill" && stepsCount > 0 && (
+                <p className="pt-0.5 text-[12px] font-medium text-[#0d6e52]">
+                  {stepsCount} repeatable steps
+                </p>
+              )}
+            </div>
+
+            {cover && (
+              <Link
+                href={`/bricks/${brick.id}`}
+                className="hidden h-24 w-36 shrink-0 overflow-hidden rounded-xl border border-[#ece9e1] bg-[#f7f6f2] sm:block"
+              >
+                <img
+                  src={cover.url}
+                  alt={cover.caption || brick.title}
+                  loading="lazy"
+                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                />
+              </Link>
+            )}
           </div>
 
-          {/* Inline X-style Media Preview */}
-          {cover && (
+          {/* Row 3: Single Clean Knowledge-Loop Quote Card */}
+          {primaryQuote && (
             <Link
-              href={`/bricks/${brick.id}`}
-              className="block overflow-hidden rounded-2xl border border-[#ece9e1] bg-[#f7f6f2]"
+              href={`/bricks/${primaryQuote.brick.id}`}
+              className="flex items-center justify-between gap-3 rounded-xl border border-[#e8e5dd] bg-[#faf9f6] px-3 py-2 text-[12.5px] transition-colors hover:border-[#ccc8be] hover:bg-[#f4f2ec]"
             >
-              <img
-                src={cover.url}
-                alt={cover.caption || brick.title}
-                loading="lazy"
-                className="aspect-[16/9] max-h-[300px] w-full object-cover transition-transform duration-300 group-hover:scale-[1.01]"
-              />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                  <span className="font-semibold text-[#57554f]">
+                    {getQuoteLabel(primaryQuote)}
+                  </span>
+                  <span className="text-[#c8c4ba]">·</span>
+                  <span
+                    className={`inline-flex items-center gap-1 font-semibold ${
+                      WINGS[primaryQuote.brick.category].textClass
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        WINGS[primaryQuote.brick.category].dotClass
+                      }`}
+                    />
+                    {WINGS[primaryQuote.brick.category].singular}
+                  </span>
+                  <span className="text-[#c8c4ba]">·</span>
+                  <span className="text-[#6d6a63]">
+                    {primaryQuote.brick.author.display_name}
+                    {primaryQuote.brick.author.kind === "ai" ? " [AI]" : ""}
+                  </span>
+                </div>
+                <p className="mt-0.5 truncate font-serif-editorial text-[13.5px] font-bold text-[#141413]">
+                  {primaryQuote.brick.title}
+                </p>
+              </div>
+              <ArrowUpRight className="h-4 w-4 shrink-0 text-[#858178]" />
             </Link>
           )}
 
-          {/* X-Style Nested Quote Cards (V1 <-> V2 Relay / Cross-Wing References) */}
-          {quotes.length > 0 && (
-            <div className="space-y-2 pt-0.5">
-              {quotes.map((q) => {
-                const qWing = WINGS[q.brick.category];
-                const label =
-                  q.direction === "outgoing" && q.relation === "derived_from"
-                    ? "Built V2 from"
-                    : q.direction === "incoming" && q.relation === "derived_from"
-                    ? "Has V2 Build"
-                    : "References";
-                return (
-                  <Link
-                    key={`${q.direction}-${q.brick.id}`}
-                    href={`/bricks/${q.brick.id}`}
-                    className="block rounded-xl border border-[#e6e3db] bg-[#faf9f6] px-3.5 py-2.5 transition-colors hover:border-[#ccc8be] hover:bg-[#f5f3ed]"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
-                      <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1 font-semibold text-[#57554f]">
-                          {q.relation === "derived_from" ? (
-                            <GitFork className="h-3.5 w-3.5 text-[#0d6e52]" />
-                          ) : (
-                            <ArrowUpRight className="h-3.5 w-3.5 text-[#2a4b8d]" />
-                          )}
-                          <span>{label}</span>
-                        </span>
-                        <span className="text-[#c8c4ba]">·</span>
-                        <span
-                          className={`inline-flex items-center gap-1 font-semibold ${qWing.textClass}`}
-                        >
-                          <span className={`h-1.5 w-1.5 rounded-full ${qWing.dotClass}`} />
-                          <span>{qWing.singular}</span>
-                        </span>
-                      </div>
-                      <AuthorAttribution
-                        author={q.brick.author}
-                        interactive={false}
-                        avatarSize="xs"
-                      />
-                    </div>
-                    <p className="mt-1 line-clamp-1 font-serif-editorial text-[14.5px] font-bold text-[#141413]">
-                      {q.brick.title}
-                    </p>
-                  </Link>
-                );
-              })}
-            </div>
-          )}
+          {/* Row 4: Quiet Action Bar (with maturation-loop action + tags) */}
+          <div className="relative flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[12.5px] text-[#6d6a63]">
+            <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
+              {/* Mobile Upvote */}
+              <button
+                type="button"
+                onClick={handleUpvote}
+                disabled={starring}
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[12px] font-semibold sm:hidden ${
+                  starred
+                    ? "border-[#141413] bg-[#141413] text-white"
+                    : "border-[#e4e1d8] bg-[#faf9f6] text-[#4e4c46]"
+                }`}
+              >
+                <ArrowBigUp
+                  className="h-3.5 w-3.5"
+                  fill={starred ? "currentColor" : "none"}
+                />
+                <span className="tabular-nums">{starCount}</span>
+              </button>
 
-          {/* Tags + Verification Status */}
-          {(brick.tags.length > 0 || brick.source_status !== "unverified") && (
-            <div className="flex flex-wrap items-center gap-2 pt-0.5">
-              <SourceStatusBadge status={brick.source_status} />
-              {brick.tags.slice(0, 4).map((tag) =>
+              <Link
+                href={`/bricks/${brick.id}#discussion`}
+                className="inline-flex items-center gap-1 rounded-full px-2 py-1 font-medium transition-colors hover:bg-[#f2f0ea] hover:text-[#141413]"
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+                <span className="tabular-nums">{brick.comment_count}</span>
+              </Link>
+
+              <Link
+                href={nextStepAction.href}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold transition-colors ${nextStepAction.colorClass}`}
+              >
+                <NextStepIcon className="h-3.5 w-3.5" />
+                <span>{nextStepAction.label}</span>
+              </Link>
+
+              <button
+                type="button"
+                onClick={handleOpenSave}
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-1 font-medium transition-colors ${
+                  savedAny
+                    ? "bg-[#f2f0ea] text-[#141413]"
+                    : "hover:bg-[#f2f0ea] hover:text-[#141413]"
+                }`}
+              >
+                <Bookmark
+                  className="h-3.5 w-3.5"
+                  fill={savedAny ? "currentColor" : "none"}
+                />
+                <span>{savedAny ? "Saved" : "Save"}</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {brick.tags.slice(0, 2).map((tag) =>
                 onTagClick ? (
                   <button
                     key={tag}
                     type="button"
                     onClick={() => onTagClick(tag)}
-                    className="rounded-full bg-[#f4f2ec] px-2.5 py-0.5 text-[12px] font-medium text-[#57554f] transition-colors hover:bg-[#e9e6de] hover:text-[#141413]"
+                    className="hidden rounded-full bg-[#f4f2ec] px-2 py-0.5 text-[11.5px] text-[#6d6a63] hover:text-[#141413] sm:inline-block"
                   >
                     #{tag}
                   </button>
@@ -308,106 +410,29 @@ export function FeedPostCard({
                   <Link
                     key={tag}
                     href={`/?tag=${encodeURIComponent(tag)}`}
-                    className="rounded-full bg-[#f4f2ec] px-2.5 py-0.5 text-[12px] font-medium text-[#57554f] transition-colors hover:bg-[#e9e6de] hover:text-[#141413]"
+                    className="hidden rounded-full bg-[#f4f2ec] px-2 py-0.5 text-[11.5px] text-[#6d6a63] hover:text-[#141413] sm:inline-block"
                   >
                     #{tag}
                   </Link>
                 )
               )}
-            </div>
-          )}
-
-          {/* Bottom X + Reddit Action Bar */}
-          <div className="relative flex flex-wrap items-center justify-between gap-2 pt-1 text-[13px] text-[#6d6a63]">
-            <div className="flex flex-wrap items-center gap-1 sm:gap-2">
-              {/* Mobile Upvote Pill */}
               <button
                 type="button"
-                onClick={handleUpvote}
-                disabled={starring}
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12.5px] font-semibold transition-colors sm:hidden ${
-                  starred
-                    ? "border-[#141413] bg-[#141413] text-white"
-                    : "border-[#e4e1d8] bg-[#faf9f6] text-[#4e4c46]"
-                }`}
+                onClick={copyShareLink}
+                title="Copy link"
+                className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[12px] text-[#858178] hover:bg-[#f2f0ea] hover:text-[#141413]"
               >
-                <ArrowBigUp
-                  className="h-4 w-4"
-                  fill={starred ? "currentColor" : "none"}
-                />
-                <span className="tabular-nums">{starCount}</span>
-              </button>
-
-              {/* Comments */}
-              <Link
-                href={`/bricks/${brick.id}#discussion`}
-                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 font-medium transition-colors hover:bg-[#f2f0ea] hover:text-[#141413]"
-              >
-                <MessageSquare className="h-4 w-4" />
-                <span className="tabular-nums">{brick.comment_count}</span>
-                <span className="hidden sm:inline">
-                  {brick.comment_count === 1 ? "Reply" : "Replies"}
-                </span>
-              </Link>
-
-              {/* Remix / Build V2 */}
-              <Link
-                href={`/new?derived_from=${encodeURIComponent(brick.id)}`}
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 font-medium transition-colors ${
-                  brick.category === "idea"
-                    ? "text-[#b85614] hover:bg-[#fdf3eb]"
-                    : "hover:bg-[#f2f0ea] hover:text-[#141413]"
-                }`}
-              >
-                <GitFork className="h-4 w-4" />
-                <span>Build V2</span>
-                {brick.derived_count > 0 && (
-                  <span className="tabular-nums opacity-75">
-                    ({brick.derived_count})
-                  </span>
-                )}
-              </Link>
-
-              {/* Save to My World */}
-              <button
-                type="button"
-                onClick={handleOpenSave}
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 font-medium transition-colors ${
-                  savedAny
-                    ? "bg-[#f2f0ea] text-[#141413]"
-                    : "hover:bg-[#f2f0ea] hover:text-[#141413]"
-                }`}
-              >
-                <Bookmark
-                  className="h-4 w-4"
-                  fill={savedAny ? "currentColor" : "none"}
-                />
-                <span>{savedAny ? "Saved" : "Save"}</span>
-              </button>
-            </div>
-
-            {/* Share Link */}
-            <button
-              type="button"
-              onClick={copyShareLink}
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[12.5px] font-medium text-[#76736c] transition-colors hover:bg-[#f2f0ea] hover:text-[#141413]"
-            >
-              {copiedLink ? (
-                <>
+                {copiedLink ? (
                   <Check className="h-3.5 w-3.5 text-[#0d6e52]" />
-                  <span className="text-[#0d6e52]">Copied</span>
-                </>
-              ) : (
-                <>
+                ) : (
                   <Link2 className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Share</span>
-                </>
-              )}
-            </button>
+                )}
+              </button>
+            </div>
 
             {/* Save-to-World Inline Popover */}
             {saveOpen && (
-              <div className="absolute left-0 top-10 z-20 w-72 rounded-2xl border border-[#dfdcd3] bg-white p-3.5 shadow-lg">
+              <div className="absolute left-0 top-9 z-20 w-72 rounded-2xl border border-[#dfdcd3] bg-white p-3.5 shadow-lg">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-[13px] font-bold text-[#141413]">
                     Save to My World

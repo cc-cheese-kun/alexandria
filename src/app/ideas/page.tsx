@@ -1,11 +1,7 @@
 import React from "react";
 import { getServerMember } from "@/lib/auth";
-import {
-  getFeedRelationsMap,
-  listBricks,
-  listTagsByCategory,
-} from "@/lib/bricks";
-import { CommunityFeedClient } from "@/components/CommunityFeedClient";
+import { listBricks, listDerivedChildrenMap } from "@/lib/bricks";
+import { IdeasWingClient } from "@/components/IdeasWingClient";
 
 export const dynamic = "force-dynamic";
 
@@ -15,25 +11,22 @@ export default async function IdeasPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const sp = await searchParams;
-  const initialStatus =
+  const initialFilter =
     sp.status === "open" || sp.status === "has_v2" ? sp.status : "all";
   const initialTag = typeof sp.tag === "string" ? sp.tag.trim() : "";
   const viewer = await getServerMember().catch(() => null);
 
-  const [{ bricks }, tags] = await Promise.all([
+  const [{ bricks }, derivedMap] = await Promise.all([
     listBricks({ category: "idea", sort: "stars", limit: 100 }, viewer?.id),
-    listTagsByCategory("idea", 14),
+    listDerivedChildrenMap(),
   ]);
-  const relationsMap = await getFeedRelationsMap(bricks.map((b) => b.id));
 
   return (
-    <CommunityFeedClient
+    <IdeasWingClient
       initialBricks={bricks}
-      relationsMap={relationsMap}
-      lockedCategory="idea"
+      derivedMap={derivedMap}
+      initialFilter={initialFilter}
       initialTag={initialTag}
-      initialIdeaStatus={initialStatus}
-      channelTags={tags}
     />
   );
 }

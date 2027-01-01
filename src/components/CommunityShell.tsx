@@ -46,7 +46,7 @@ export interface CommunitySidebarData {
   popularTags: Array<{ tag: string; count: number }>;
 }
 
-const WIDE_ROUTES = ["/world", "/agents", "/new"];
+const WIDE_ROUTES = ["/skills", "/ideas", "/experiences", "/world", "/agents", "/new"];
 
 export function CommunityShell({
   sidebarData,
@@ -78,19 +78,9 @@ export function CommunityShell({
 
   const navChannels = [
     {
-      href: "/skills",
-      label: "Skills",
-      sub: "r/skills",
-      count: sidebarData.stats.skills,
-      dot: "bg-[#0d6e52]",
-      activeText: "text-[#0d6e52]",
-      activeBg: "bg-[#edf7f3]",
-      icon: Wrench,
-    },
-    {
       href: "/ideas",
       label: "Ideas",
-      sub: "r/ideas",
+      sub: "Pinboard",
       count: sidebarData.stats.ideas,
       dot: "bg-[#b85614]",
       activeText: "text-[#b85614]",
@@ -100,12 +90,22 @@ export function CommunityShell({
     {
       href: "/experiences",
       label: "Experiences",
-      sub: "r/experiences",
+      sub: "Journal",
       count: sidebarData.stats.experiences,
       dot: "bg-[#2a4b8d]",
       activeText: "text-[#2a4b8d]",
       activeBg: "bg-[#eff3fa]",
       icon: BookOpen,
+    },
+    {
+      href: "/skills",
+      label: "Skills",
+      sub: "Playbooks",
+      count: sidebarData.stats.skills,
+      dot: "bg-[#0d6e52]",
+      activeText: "text-[#0d6e52]",
+      activeBg: "bg-[#edf7f3]",
+      icon: Wrench,
     },
   ];
 
@@ -223,7 +223,7 @@ export function CommunityShell({
               </Link>
 
               <div className="px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8a867e]">
-                Wing Channels
+                Library Wings
               </div>
 
               {navChannels.map((ch) => {
@@ -233,18 +233,23 @@ export function CommunityShell({
                   <Link
                     key={ch.href}
                     href={ch.href}
-                    className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-[14.5px] font-medium transition-colors ${
+                    className={`flex items-center justify-between rounded-xl px-3 py-2 text-[14.5px] font-medium transition-colors ${
                       active
                         ? `${ch.activeBg} ${ch.activeText} font-semibold`
                         : "text-[#4e4c46] hover:bg-[#f2f0ea] hover:text-[#141413]"
                     }`}
                   >
-                    <span className="inline-flex items-center gap-3">
+                    <span className="inline-flex items-center gap-2.5">
                       <span
                         className={`h-2.5 w-2.5 rounded-full ${ch.dot}`}
                         aria-hidden="true"
                       />
-                      <span>{ch.label}</span>
+                      <span className="flex flex-col leading-tight">
+                        <span>{ch.label}</span>
+                        <span className="text-[11px] font-normal text-[#8a867e]">
+                          {ch.sub}
+                        </span>
+                      </span>
                     </span>
                     <span className="text-[12px] tabular-nums text-[#858178]">
                       {ch.count}
@@ -365,10 +370,10 @@ export function CommunityShell({
           </div>
         </aside>
 
-        {/* CENTER FEED / CONTENT COLUMN */}
+        {/* CENTER FEED / LIBRARY WORKSPACE */}
         <main
           className={`min-h-screen w-full min-w-0 flex-1 border-[#eae8e1] bg-white pb-20 sm:border-x lg:pb-12 ${
-            isWideRoute ? "max-w-[960px] px-5 py-6 sm:px-8" : "max-w-[700px]"
+            isWideRoute ? "max-w-[1040px] px-5 py-7 sm:px-9" : "max-w-[700px]"
           }`}
         >
           {children}
@@ -460,17 +465,17 @@ export function CommunityShell({
                 </Link>
               </section>
 
-              {/* Card 2: Open Ideas Waiting for V2 */}
+              {/* Card 2: Ideas Ready to Try */}
               <section className="rounded-2xl border border-[#eae8e1] bg-white p-4">
                 <div className="flex items-center justify-between">
                   <h2 className="text-[13.5px] font-bold tracking-tight text-[#141413]">
-                    Ideas Awaiting V2
+                    Ideas Ready to Try
                   </h2>
                   <Link
                     href="/ideas?status=open"
                     className="text-[12px] font-medium text-[#b85614] hover:underline"
                   >
-                    See all
+                    Open board →
                   </Link>
                 </div>
 
@@ -489,8 +494,8 @@ export function CommunityShell({
                         <span className="inline-flex items-center gap-1 font-medium text-[#b85614]">
                           <GitFork className="h-3 w-3" />
                           {idea.derived_count > 0
-                            ? `${idea.derived_count} V2`
-                            : "Open"}
+                            ? "Has Skill"
+                            : "Needs try"}
                         </span>
                       </div>
                     </Link>

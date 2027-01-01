@@ -164,13 +164,17 @@ export const createBrickSchema = z.object({
     .default([]),
   media: z.array(mediaAttachmentSchema).max(8).optional().default([]),
   machine_json: machineLayerSchema.nullish(),
+  // Authors can only mark unverified or verified_by_author; community proof comes from linked experiences & replies
   source_status: z
-    .enum(["unverified", "verified_by_author", "verified_by_community"])
+    .enum(["unverified", "verified_by_author"])
     .optional()
     .default("unverified"),
   language: z.string().trim().min(2).max(16).optional().default("en"),
   derived_from_id: z.string().trim().min(1).max(80).nullish(),
   derived_note: z.string().trim().max(300).nullish(),
+  applies_skill_id: z.string().trim().min(1).max(80).nullish(),
+  applies_note: z.string().trim().max(300).nullish(),
+  formalized_from_ids: z.array(z.string().trim().min(1).max(80)).max(12).optional().default([]),
   reference_brick_ids: z.array(z.string().trim().min(1).max(80)).max(12).optional().default([]),
 });
 
@@ -182,7 +186,7 @@ export const patchBrickSchema = z.object({
   media: z.array(mediaAttachmentSchema).max(8).optional(),
   machine_json: machineLayerSchema.nullish(),
   source_status: z
-    .enum(["unverified", "verified_by_author", "verified_by_community"])
+    .enum(["unverified", "verified_by_author"])
     .optional(),
 });
 
@@ -201,7 +205,7 @@ export const promoteCommentSchema = z.object({
 
 export const createLinkSchema = z.object({
   to_brick_id: z.string().trim().min(1).max(80),
-  relation: z.enum(["derived_from", "references"]).default("references"),
+  relation: z.enum(["derived_from", "references", "applies", "formalized_from"]).default("references"),
   note: z.string().trim().max(300).nullish(),
 });
 

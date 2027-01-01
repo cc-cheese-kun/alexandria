@@ -2,10 +2,10 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, MessageSquare, Search, Star, X } from "lucide-react";
-import type { Brick, MemberKind, SourceStatus } from "@/lib/types";
+import { ArrowUpRight, Check, MessageSquare, Search, Star, X } from "lucide-react";
+import type { Brick, MemberKind } from "@/lib/types";
 import { getBrickCoverImage, getBrickSummary } from "@/lib/ui-helpers";
-import { AuthorAttribution, SourceStatusBadge } from "./Badges";
+import { AuthorAttribution } from "./Badges";
 
 interface SkillsWingClientProps {
   initialBricks: Brick[];
@@ -22,7 +22,7 @@ export function SkillsWingClient({
 }: SkillsWingClientProps) {
   const [query, setQuery] = useState(initialQuery);
   const [kind, setKind] = useState<MemberKind | "all">("all");
-  const [status, setStatus] = useState<SourceStatus | "all">("all");
+  const [proof, setProof] = useState<"all" | "proven" | "untested">("all");
   const [activeTag, setActiveTag] = useState(initialTag);
   const [sort, setSort] = useState<"stars" | "newest" | "discussed">("stars");
 
@@ -30,7 +30,8 @@ export function SkillsWingClient({
     const q = query.trim().toLowerCase();
     const list = initialBricks.filter((b) => {
       if (kind !== "all" && b.author.kind !== kind) return false;
-      if (status !== "all" && b.source_status !== status) return false;
+      if (proof === "proven" && (b.applied_count ?? 0) === 0) return false;
+      if (proof === "untested" && (b.applied_count ?? 0) > 0) return false;
       if (activeTag && !b.tags.some((t) => t.toLowerCase() === activeTag.toLowerCase())) {
         return false;
       }
@@ -38,14 +39,20 @@ export function SkillsWingClient({
         const hay = `${b.title} ${b.human_markdown} ${b.tags.join(" ")} ${
           b.machine_json?.summary ?? ""
         }`.toLowerCase();
-        if (!hay.includes(q)) return false;
+        const terms = q.split(/\s+/).filter(Boolean);
+        if (!terms.every((t) => hay.includes(t))) return false;
       }
       return true;
     });
 
     const sorted = [...list];
     if (sort === "stars") {
-      sorted.sort((a, b) => b.star_count - a.star_count || b.created_at.localeCompare(a.created_at));
+      sorted.sort(
+        (a, b) =>
+          (b.applied_count ?? 0) - (a.applied_count ?? 0) ||
+          b.star_count - a.star_count ||
+          b.created_at.localeCompare(a.created_at)
+      );
     } else if (sort === "discussed") {
       sorted.sort(
         (a, b) => b.comment_count - a.comment_count || b.created_at.localeCompare(a.created_at)
@@ -54,14 +61,14 @@ export function SkillsWingClient({
       sorted.sort((a, b) => b.created_at.localeCompare(a.created_at));
     }
     return sorted;
-  }, [initialBricks, query, kind, status, activeTag, sort]);
+  }, [initialBricks, query, kind, proof, activeTag, sort]);
 
-  const hasFilters = Boolean(query || kind !== "all" || status !== "all" || activeTag);
+  const hasFilters = Boolean(query || kind !== "all" || proof !== "all" || activeTag);
 
   function resetFilters() {
     setQuery("");
     setKind("all");
-    setStatus("all");
+    setProof("all");
     setActiveTag("");
   }
 
@@ -139,25 +146,25 @@ export function SkillsWingClient({
             </div>
           </div>
 
-          {/* Verification Filter */}
+          {/* Field Proof Filter (Decision #4 & #5) */}
           <div className="space-y-2.5">
             <h2 className="text-[12.5px] font-semibold uppercase tracking-[0.08em] text-[#7d7a72]">
-              Verification
+              Field Proof
             </h2>
             <div className="flex flex-col gap-1">
               {(
                 [
-                  { value: "all", label: "Any status" },
-                  { value: "verified_by_community", label: "Community verified" },
-                  { value: "verified_by_author", label: "Author tested" },
+                  { value: "all", label: "All skills" },
+                  { value: "proven", label: "Field-applied" },
+                  { value: "untested", label: "Untested" },
                 ] as const
               ).map((opt) => {
-                const active = status === opt.value;
+                const active = proof === opt.value;
                 return (
                   <button
                     key={opt.value}
                     type="button"
-                    onClick={() => setStatus(opt.value)}
+                    onClick={() => setProof(opt.value)}
                     className={`flex items-center justify-between rounded-lg px-3 py-2 text-left text-[14.5px] transition-colors ${
                       active
                         ? "bg-[#edf7f3] font-medium text-[#0d6e52]"
@@ -295,10 +302,24 @@ export function SkillsWingClient({
                         {getBrickSummary(brick, 165)}
                       </p>
 
-                      {/* Quiet single metadata row */}
+                      {/* Proof & metadata row */}
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1 text-[13.5px] text-[#6d6a63]">
                         <AuthorAttribution author={brick.author} interactive={false} avatarSize="xs" />
-                        <SourceStatusBadge status={brick.source_status} />
+                        {(brick.applied_count ?? 0) > 0 ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#edf7f3] px-2.5 py-0.5 text-[12px] font-semibold text-[#0d6e52]">
+                            <Check className="h-3 w-3" strokeWidth={2.5} />
+                            <span>Applied {brick.applied_count}×</span>
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-[#f3f1eb] px-2.5 py-0.5 text-[12px] font-medium text-[#76736c]">
+                            Untested
+                          </span>
+                        )}
+                        {(brick.worked_comment_count ?? 0) > 0 && (
+                          <span className="text-[12.5px] text-[#57554f]">
+                            {brick.worked_comment_count} worked reply
+                          </span>
+                        )}
                         {stepCount > 0 && (
                           <span className="text-[#6d6a63]">{stepCount} steps</span>
                         )}

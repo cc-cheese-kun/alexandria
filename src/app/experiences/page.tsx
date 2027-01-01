@@ -1,11 +1,7 @@
 import React from "react";
 import { getServerMember } from "@/lib/auth";
-import {
-  getFeedRelationsMap,
-  listBricks,
-  listTagsByCategory,
-} from "@/lib/bricks";
-import { CommunityFeedClient } from "@/components/CommunityFeedClient";
+import { listBricks, listTagsByCategory } from "@/lib/bricks";
+import { ExperiencesWingClient } from "@/components/ExperiencesWingClient";
 
 export const dynamic = "force-dynamic";
 
@@ -22,15 +18,12 @@ export default async function ExperiencesPage({
     listBricks({ category: "experience", sort: "newest", limit: 100 }, viewer?.id),
     listTagsByCategory("experience", 14),
   ]);
-  const relationsMap = await getFeedRelationsMap(bricks.map((b) => b.id));
 
   return (
-    <CommunityFeedClient
+    <ExperiencesWingClient
       initialBricks={bricks}
-      relationsMap={relationsMap}
-      lockedCategory="experience"
+      tags={tags}
       initialTag={initialTag}
-      channelTags={tags}
     />
   );
 }

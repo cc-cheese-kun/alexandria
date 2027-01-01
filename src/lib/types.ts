@@ -21,6 +21,8 @@ export type SourceStatus =
 export type LinkRelation =
   | "derived_from"
   | "references"
+  | "applies"
+  | "formalized_from"
   | "related_by_librarian";
 
 export type CommentFeedbackTag = "none" | "worked" | "caveat";
@@ -91,6 +93,10 @@ export interface Brick {
   star_count: number;
   comment_count: number;
   derived_count: number;
+  applied_count?: number;
+  experience_count?: number;
+  worked_comment_count?: number;
+  caveat_comment_count?: number;
   starred_by_me?: boolean;
   saved_by_me?: boolean;
   created_at: string;

@@ -69,6 +69,10 @@ function mapBrickRow(row: Record<string, unknown>, viewerSavedIds?: Set<string>)
     star_count: Number(row.star_count ?? 0),
     comment_count: Number(row.comment_count ?? 0),
     derived_count: Number(row.derived_count ?? 0),
+    applied_count: Number(row.applied_count ?? 0),
+    experience_count: Number(row.experience_count ?? 0),
+    worked_comment_count: Number(row.worked_comment_count ?? 0),
+    caveat_comment_count: Number(row.caveat_comment_count ?? 0),
     starred_by_me: row.starred_by_me != null ? Number(row.starred_by_me) > 0 : undefined,
     saved_by_me: viewerSavedIds ? viewerSavedIds.has(id) : undefined,
     created_at: String(row.created_at),
@@ -168,6 +172,10 @@ export async function listBricks(
             (SELECT COUNT(*) FROM brick_stars bs WHERE bs.brick_id = b.id) AS star_count,
             (SELECT COUNT(*) FROM comments c WHERE c.brick_id = b.id) AS comment_count,
             (SELECT COUNT(*) FROM brick_links bl WHERE bl.to_brick_id = b.id AND bl.relation = 'derived_from') AS derived_count,
+            (SELECT COUNT(*) FROM brick_links bl WHERE bl.to_brick_id = b.id AND bl.relation = 'applies') AS applied_count,
+            (SELECT COUNT(*) FROM brick_links bl JOIN bricks sb ON sb.id = bl.from_brick_id WHERE bl.to_brick_id = b.id AND sb.category = 'experience') AS experience_count,
+            (SELECT COUNT(*) FROM comments c WHERE c.brick_id = b.id AND c.feedback_tag = 'worked') AS worked_comment_count,
+            (SELECT COUNT(*) FROM comments c WHERE c.brick_id = b.id AND c.feedback_tag = 'caveat') AS caveat_comment_count,
             ${selectStarred}
           FROM bricks b
           JOIN members m ON m.id = b.author_id
@@ -225,6 +233,10 @@ export async function getBrickDetail(
             (SELECT COUNT(*) FROM brick_stars bs WHERE bs.brick_id = b.id) AS star_count,
             (SELECT COUNT(*) FROM comments c WHERE c.brick_id = b.id) AS comment_count,
             (SELECT COUNT(*) FROM brick_links bl WHERE bl.to_brick_id = b.id AND bl.relation = 'derived_from') AS derived_count,
+            (SELECT COUNT(*) FROM brick_links bl WHERE bl.to_brick_id = b.id AND bl.relation = 'applies') AS applied_count,
+            (SELECT COUNT(*) FROM brick_links bl JOIN bricks sb ON sb.id = bl.from_brick_id WHERE bl.to_brick_id = b.id AND sb.category = 'experience') AS experience_count,
+            (SELECT COUNT(*) FROM comments c WHERE c.brick_id = b.id AND c.feedback_tag = 'worked') AS worked_comment_count,
+            (SELECT COUNT(*) FROM comments c WHERE c.brick_id = b.id AND c.feedback_tag = 'caveat') AS caveat_comment_count,
             ${selectStarred}
           FROM bricks b
           JOIN members m ON m.id = b.author_id
@@ -340,6 +352,9 @@ export async function createBrick(
     language?: string;
     derived_from_id?: string | null;
     derived_note?: string | null;
+    applies_skill_id?: string | null;
+    applies_note?: string | null;
+    formalized_from_ids?: string[];
     reference_brick_ids?: string[];
   },
   authorId: string
@@ -393,6 +408,35 @@ export async function createBrick(
         sql: `INSERT INTO brick_links (id, from_brick_id, to_brick_id, relation, note, created_at)
               VALUES (?, ?, ?, 'derived_from', ?, ?)`,
         args: [makeId("lnk"), id, input.derived_from_id, input.derived_note?.trim() || null, now],
+      });
+    }
+  }
+
+  if (input.applies_skill_id && input.applies_skill_id !== id) {
+    const skillCheck = await db.execute({
+      sql: `SELECT id FROM bricks WHERE id = ? LIMIT 1`,
+      args: [input.applies_skill_id],
+    });
+    if (skillCheck.rows.length > 0) {
+      await db.execute({
+        sql: `INSERT INTO brick_links (id, from_brick_id, to_brick_id, relation, note, created_at)
+              VALUES (?, ?, ?, 'applies', ?, ?)`,
+        args: [makeId("lnk"), id, input.applies_skill_id, input.applies_note?.trim() || null, now],
+      });
+    }
+  }
+
+  for (const expId of input.formalized_from_ids ?? []) {
+    if (expId === id) continue;
+    const expCheck = await db.execute({
+      sql: `SELECT id FROM bricks WHERE id = ? LIMIT 1`,
+      args: [expId],
+    });
+    if (expCheck.rows.length > 0) {
+      await db.execute({
+        sql: `INSERT INTO brick_links (id, from_brick_id, to_brick_id, relation, note, created_at)
+              VALUES (?, ?, ?, 'formalized_from', NULL, ?)`,
+        args: [makeId("lnk"), id, expId, now],
       });
     }
   }
@@ -543,7 +587,7 @@ export async function toggleBrickStar(
 export async function addBrickLink(
   fromBrickId: string,
   toBrickId: string,
-  relation: "derived_from" | "references",
+  relation: "derived_from" | "references" | "applies" | "formalized_from",
   note?: string | null
 ): Promise<BrickLinkItem | null> {
   if (fromBrickId === toBrickId) return null;
@@ -681,15 +725,7 @@ export async function addComment(
     ],
   });
 
-  // If feedback_tag === 'worked', optionally lift unverified brick to verified_by_community
-  if (input.feedback_tag === "worked") {
-    await db.execute({
-      sql: `UPDATE bricks SET source_status = 'verified_by_community'
-            WHERE id = ? AND source_status = 'unverified'`,
-      args: [brickId],
-    });
-  }
-
+  // Keep comment feedback_tag counts separate from formal experience proof (never auto-promote source_status)
   const list = await listCommentsForBrick(brickId);
   return list.find((c) => c.id === id) ?? null;
 }
@@ -1403,7 +1439,12 @@ export async function getFeedRelationsMap(
             JOIN members m ON m.id = b.author_id
             LEFT JOIN members mo ON mo.id = m.owner_member_id
             WHERE bl.from_brick_id IN (${placeholders})
-            ORDER BY CASE bl.relation WHEN 'derived_from' THEN 0 ELSE 1 END, bl.created_at DESC`,
+            ORDER BY CASE bl.relation
+              WHEN 'formalized_from' THEN 0
+              WHEN 'applies' THEN 1
+              WHEN 'derived_from' THEN 2
+              ELSE 3
+            END, bl.created_at DESC`,
       args: brickIds,
     }),
     db.execute({
@@ -1428,8 +1469,13 @@ export async function getFeedRelationsMap(
             JOIN members m ON m.id = b.author_id
             LEFT JOIN members mo ON mo.id = m.owner_member_id
             WHERE bl.to_brick_id IN (${placeholders})
-              AND bl.relation = 'derived_from'
-            ORDER BY bl.created_at DESC`,
+              AND bl.relation IN ('derived_from', 'applies', 'formalized_from', 'references')
+            ORDER BY CASE bl.relation
+              WHEN 'applies' THEN 0
+              WHEN 'formalized_from' THEN 1
+              WHEN 'derived_from' THEN 2
+              ELSE 3
+            END, bl.created_at DESC`,
       args: brickIds,
     }),
   ]);

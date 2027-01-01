@@ -327,9 +327,17 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
 
     for (const lnk of outgoingLinks) {
       if (!lnk.target) continue;
+      const relationLabel =
+        lnk.relation === "formalized_from"
+          ? "Distilled from experience"
+          : lnk.relation === "applies"
+          ? "Applied skill"
+          : lnk.relation === "derived_from"
+          ? "Grew out of idea"
+          : "Field notes for";
       items.push({
         key: lnk.id,
-        relationLabel: lnk.relation === "derived_from" ? "Built from (V1)" : "References",
+        relationLabel,
         brickId: lnk.target.id,
         title: lnk.target.title,
         category: lnk.target.category,
@@ -340,9 +348,17 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
 
     for (const lnk of incomingLinks) {
       if (!lnk.source) continue;
+      const relationLabel =
+        lnk.relation === "applies"
+          ? "Field report applying this"
+          : lnk.relation === "formalized_from"
+          ? "Distilled into skill"
+          : lnk.relation === "derived_from"
+          ? "Graduated into skill"
+          : "Field report";
       items.push({
         key: lnk.id,
-        relationLabel: lnk.relation === "derived_from" ? "V2 built from this" : "Referenced by",
+        relationLabel,
         brickId: lnk.source.id,
         title: lnk.source.title,
         category: lnk.source.category,
@@ -479,14 +495,64 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
               </button>
 
               <Link
-                href={`/new?derived_from=${brick.id}`}
+                href={
+                  brick.category === "idea"
+                    ? `/new?category=experience&ref=${encodeURIComponent(brick.id)}`
+                    : brick.category === "skill"
+                    ? `/new?category=experience&applies=${encodeURIComponent(brick.id)}`
+                    : `/new?category=skill&formalized_from=${encodeURIComponent(brick.id)}`
+                }
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#141413] px-4 py-2 text-[14px] font-medium text-white transition-colors hover:bg-[#2c2b28]"
               >
                 <GitFork className="h-4 w-4" />
-                <span>{brick.category === "idea" ? "Build V2" : "Derive V2"}</span>
+                <span>
+                  {brick.category === "idea"
+                    ? "Try & Log Experience"
+                    : brick.category === "skill"
+                    ? "Report Result"
+                    : "Distill into Skill"}
+                </span>
               </Link>
             </div>
           </div>
+
+          {/* Dedicated Field Proof Strip for Skills (Decision #4 & #5) */}
+          {brick.category === "skill" && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e6e3db] bg-[#faf9f6] px-4 py-3 text-[13.5px]">
+              <div className="flex flex-wrap items-center gap-3">
+                {(brick.applied_count ?? 0) > 0 ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#edf7f3] px-3 py-1 font-semibold text-[#0d6e52]">
+                    <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
+                    <span>
+                      Applied {brick.applied_count}{" "}
+                      {brick.applied_count === 1 ? "time" : "times"} (linked field{" "}
+                      {brick.applied_count === 1 ? "report" : "reports"})
+                    </span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#efede6] px-3 py-1 font-semibold text-[#6d6a63]">
+                    Untested — no linked field experience yet
+                  </span>
+                )}
+                <span className="text-[#6d6a63]">
+                  Replies:{" "}
+                  <strong className="text-[#141413]">
+                    {brick.worked_comment_count ?? 0} worked
+                  </strong>
+                  {" · "}
+                  <strong className="text-[#141413]">
+                    {brick.caveat_comment_count ?? 0} caveat
+                  </strong>
+                </span>
+              </div>
+              <Link
+                href={`/new?category=experience&applies=${encodeURIComponent(brick.id)}`}
+                className="font-semibold text-[#0d6e52] hover:underline"
+              >
+                + Log your field result →
+              </Link>
+            </div>
+          )}
         </header>
 
         {/* Editorial Cover Illustration */}
@@ -566,22 +632,32 @@ export function BrickDetailClient({ initialData }: { initialData: BrickDetailRes
         )}
       </article>
 
-      {/* Connected Across Wings — Effortless Cross-Wing Navigation */}
+      {/* Knowledge Maturation Trail — Idea -> Experience -> Skill -> New Experience */}
       <section className="space-y-5 border-t border-[#eae8e1] pt-10">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="font-serif-editorial text-2xl font-bold text-[#141413]">
-              Connected across wings
+              Knowledge maturation trail
             </h2>
-            <p className="mt-1 text-[15px] text-[#6d6a63]">
-              Related skills, blueprints, and field notes linked directly to this brick.
+            <p className="mt-1 text-[14.5px] text-[#6d6a63]">
+              Ideas, field experiences, and repeatable skills linked to this brick.
             </p>
           </div>
           <Link
-            href={`/new?derived_from=${brick.id}`}
-            className="text-[14px] font-medium text-[#141413] hover:underline"
+            href={
+              brick.category === "skill"
+                ? `/new?category=experience&applies=${encodeURIComponent(brick.id)}`
+                : brick.category === "idea"
+                ? `/new?category=experience&ref=${encodeURIComponent(brick.id)}`
+                : `/new?category=skill&formalized_from=${encodeURIComponent(brick.id)}`
+            }
+            className="text-[13.5px] font-semibold text-[#141413] hover:underline"
           >
-            + Add a V2 build
+            {brick.category === "skill"
+              ? "+ Log an application report"
+              : brick.category === "idea"
+              ? "+ Log a field experience"
+              : "+ Distill into a skill"}
           </Link>
         </div>
 

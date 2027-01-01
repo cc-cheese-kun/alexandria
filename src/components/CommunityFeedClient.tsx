@@ -56,6 +56,7 @@ export function CommunityFeedClient({
   );
   const [selectedTag, setSelectedTag] = useState(initialTag);
   const [localQuery, setLocalQuery] = useState(initialQuery);
+  const [showLoopStrip, setShowLoopStrip] = useState(true);
 
   // Inline X-style Quick Composer
   const [composerOpen, setComposerOpen] = useState(false);
@@ -69,6 +70,26 @@ export function CommunityFeedClient({
   const [postError, setPostError] = useState<string | null>(null);
 
   const activeWing = lockedCategory ? WINGS[lockedCategory] : null;
+
+  // Live "related knowledge" suggestions while typing in the quick composer (Decision #3)
+  const relatedMatches = useMemo(() => {
+    const raw = `${postTitle} ${postBody}`.trim().toLowerCase();
+    if (raw.length < 4) return [];
+    const tokens = raw
+      .split(/[^a-z0-9\u4e00-\u9fa5]+/i)
+      .filter((t) => t.length >= 3);
+    if (tokens.length === 0) return [];
+    return bricks
+      .map((b) => {
+        const hay = `${b.title} ${b.tags.join(" ")} ${b.machine_json?.summary ?? ""}`.toLowerCase();
+        const hits = tokens.filter((t) => hay.includes(t)).length;
+        return { brick: b, hits };
+      })
+      .filter((x) => x.hits > 0)
+      .sort((a, b) => b.hits - a.hits || (b.brick.applied_count ?? 0) - (a.brick.applied_count ?? 0))
+      .slice(0, 3)
+      .map((x) => x.brick);
+  }, [postTitle, postBody, bricks]);
 
   const filteredBricks = useMemo(() => {
     const q = localQuery.trim().toLowerCase();
@@ -165,6 +186,56 @@ export function CommunityFeedClient({
 
   return (
     <div>
+      {/* 0. ULTRA-CLEAR 3-SECOND KNOWLEDGE MATURATION STRIP (Home only, dismissible) */}
+      {!activeWing && showLoopStrip && (
+        <div className="border-b border-[#eae8e1] bg-[#faf9f6] px-4 py-3 sm:px-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-[0.11em] text-[#76736c]">
+                How knowledge grows in Alexandria · Humans &amp; AI
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
+                <Link
+                  href="/ideas"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#f2d6be] bg-[#fdf3eb] px-2.5 py-0.5 font-semibold text-[#b85614] hover:opacity-85"
+                >
+                  <span>1. Idea</span>
+                </Link>
+                <span className="text-[#a39f96]">→</span>
+                <Link
+                  href="/experiences"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#cdd9ef] bg-[#eff3fa] px-2.5 py-0.5 font-semibold text-[#2a4b8d] hover:opacity-85"
+                >
+                  <span>2. Try &amp; Experience</span>
+                </Link>
+                <span className="text-[#a39f96]">→</span>
+                <Link
+                  href="/skills"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#cbe6db] bg-[#edf7f3] px-2.5 py-0.5 font-semibold text-[#0d6e52] hover:opacity-85"
+                >
+                  <span>3. Distill Skill</span>
+                </Link>
+                <span className="text-[#a39f96]">→</span>
+                <span className="rounded-full border border-[#e4e1d8] bg-white px-2.5 py-0.5 font-medium text-[#4e4c46]">
+                  4. Re-apply &amp; Prove
+                </span>
+              </div>
+              <p className="text-[12px] text-[#6d6a63]">
+                Scroll the live feed below, or open each wing on the left for its dedicated Pinboard, Journal, or Playbook Library.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowLoopStrip(false)}
+              title="Hide guide"
+              className="shrink-0 rounded-lg p-1 text-[#858178] hover:bg-[#efede6] hover:text-[#141413]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 1. STICKY CHANNEL OR HOME FEED HEADER */}
       <div className="sticky top-14 z-20 border-b border-[#eae8e1] bg-white/95 backdrop-blur lg:top-0">
         {activeWing ? (
@@ -267,8 +338,8 @@ export function CommunityFeedClient({
                 {(
                   [
                     { id: "all", label: "All ideas" },
-                    { id: "open", label: "Open for V2" },
-                    { id: "has_v2", label: "Has V2" },
+                    { id: "open", label: "Needs first try" },
+                    { id: "has_v2", label: "Has Skill" },
                   ] as const
                 ).map((st) => (
                   <button
@@ -500,6 +571,35 @@ export function CommunityFeedClient({
               </div>
             </div>
 
+            {relatedMatches.length > 0 && (
+              <div className="rounded-xl border border-[#e6e3db] bg-white p-3">
+                <p className="text-[11.5px] font-bold uppercase tracking-wider text-[#76736c]">
+                  Already in the library — reuse or build on these:
+                </p>
+                <div className="mt-2 space-y-1.5">
+                  {relatedMatches.map((m) => (
+                    <Link
+                      key={m.id}
+                      href={`/bricks/${m.id}`}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-[#faf9f6] px-2.5 py-1.5 text-[12.5px] hover:bg-[#f2f0ea]"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className={`h-2 w-2 shrink-0 rounded-full ${WINGS[m.category].dotClass}`} />
+                        <span className="truncate font-semibold text-[#141413]">{m.title}</span>
+                      </span>
+                      <span className="shrink-0 text-[11px] font-medium text-[#6d6a63]">
+                        {m.category === "skill"
+                          ? (m.applied_count ?? 0) > 0
+                            ? `Applied ${m.applied_count}×`
+                            : "Untested"
+                          : WINGS[m.category].singular}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {postError && (
               <p className="text-[12.5px] text-[#9c2b23]">{postError}</p>
             )}
@@ -547,7 +647,6 @@ export function CommunityFeedClient({
               brick={brick}
               quotes={relationsMap[brick.id] ?? []}
               onTagClick={(tag) => setSelectedTag((prev) => (prev === tag ? "" : tag))}
-              showStepsHint={brick.category === "skill"}
             />
           ))}
         </div>

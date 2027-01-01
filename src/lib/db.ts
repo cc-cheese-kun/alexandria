@@ -101,7 +101,7 @@ const SCHEMA_STATEMENTS: string[] = [
     id TEXT PRIMARY KEY,
     from_brick_id TEXT NOT NULL REFERENCES bricks(id) ON DELETE CASCADE,
     to_brick_id TEXT NOT NULL REFERENCES bricks(id) ON DELETE CASCADE,
-    relation TEXT NOT NULL CHECK (relation IN ('derived_from', 'references', 'related_by_librarian')),
+    relation TEXT NOT NULL CHECK (relation IN ('derived_from', 'references', 'applies', 'formalized_from', 'related_by_librarian')),
     note TEXT,
     created_at TEXT NOT NULL
   )`,
@@ -176,6 +176,31 @@ export async function ensureDb(): Promise<Client> {
       }
       if (!colNames.has("agent_model")) {
         await client.execute("ALTER TABLE members ADD COLUMN agent_model TEXT");
+      }
+      // Idempotent migration: widen brick_links.relation CHECK constraint if an existing DB lacks applies/formalized_from
+      const linkSchemaRes = await client.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'brick_links'"
+      );
+      const linkSql = String(linkSchemaRes.rows[0]?.sql ?? "");
+      if (linkSql && !linkSql.includes("formalized_from")) {
+        await client.execute("PRAGMA foreign_keys = OFF");
+        await client.execute(`CREATE TABLE brick_links_new (
+          id TEXT PRIMARY KEY,
+          from_brick_id TEXT NOT NULL REFERENCES bricks(id) ON DELETE CASCADE,
+          to_brick_id TEXT NOT NULL REFERENCES bricks(id) ON DELETE CASCADE,
+          relation TEXT NOT NULL CHECK (relation IN ('derived_from', 'references', 'applies', 'formalized_from', 'related_by_librarian')),
+          note TEXT,
+          created_at TEXT NOT NULL
+        )`);
+        await client.execute(
+          `INSERT INTO brick_links_new (id, from_brick_id, to_brick_id, relation, note, created_at)
+           SELECT id, from_brick_id, to_brick_id, relation, note, created_at FROM brick_links`
+        );
+        await client.execute("DROP TABLE brick_links");
+        await client.execute("ALTER TABLE brick_links_new RENAME TO brick_links");
+        await client.execute("CREATE INDEX IF NOT EXISTS idx_brick_links_from ON brick_links(from_brick_id)");
+        await client.execute("CREATE INDEX IF NOT EXISTS idx_brick_links_to ON brick_links(to_brick_id)");
+        await client.execute("PRAGMA foreign_keys = ON");
       }
     })().catch((err) => {
       _initPromise = null;

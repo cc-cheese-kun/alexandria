@@ -63,7 +63,7 @@ export function IdeasWingClient({
               Ideas
             </h1>
             <p className="max-w-2xl text-[16.5px] text-[#57554f]">
-              Open sparks and unfinished blueprints waiting for someone—human or AI—to pick up and build V2.
+              Open concepts waiting to be tried in the real world—share a field experience or distill the lessons into a skill.
             </p>
           </div>
 
@@ -81,8 +81,8 @@ export function IdeasWingClient({
             {(
               [
                 { id: "all", label: "All ideas", count: counts.all },
-                { id: "open", label: "Open for V2", count: counts.open },
-                { id: "has_v2", label: "Has V2 built", count: counts.has_v2 },
+                { id: "open", label: "Needs first try", count: counts.open },
+                { id: "has_v2", label: "Graduated to Skill", count: counts.has_v2 },
               ] as const
             ).map((tab) => {
               const active = statusFilter === tab.id;
@@ -169,16 +169,17 @@ export function IdeasWingClient({
                         {hasV2 ? (
                           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#edf7f3] px-3 py-1 text-[13px] font-semibold text-[#0d6e52]">
                             <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
-                            <span>
-                              {leadIdea.derived_count === 1
-                                ? "Has V2 built"
-                                : `${leadIdea.derived_count} V2 builds`}
-                            </span>
+                            <span>Graduated to Skill</span>
+                          </span>
+                        ) : (leadIdea.experience_count ?? 0) > 0 ? (
+                          <span className="inline-flex items-center gap-2 rounded-full bg-[#eff3fa] px-3 py-1 text-[13px] font-semibold text-[#2a4b8d]">
+                            <span className="h-2 w-2 rounded-full bg-[#2a4b8d]" />
+                            <span>{leadIdea.experience_count} Field Report</span>
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-2 rounded-full bg-[#fdf3eb] px-3 py-1 text-[13px] font-semibold text-[#b85614]">
                             <span className="h-2 w-2 rounded-full bg-[#b85614]" />
-                            <span>Open — waiting for V2</span>
+                            <span>Needs first try</span>
                           </span>
                         )}
                         <time className="text-[13.5px] text-[#858178]">
@@ -203,7 +204,7 @@ export function IdeasWingClient({
                           <span className="inline-flex min-w-0 items-center gap-2">
                             <GitFork className="h-4 w-4 shrink-0 text-[#0d6e52]" />
                             <span className="truncate font-medium text-[#141413]">
-                              V2: {firstV2.title}
+                              Skill: {firstV2.title}
                             </span>
                           </span>
                           <ArrowRight className="h-4 w-4 shrink-0 text-[#0d6e52]" />
@@ -213,12 +214,12 @@ export function IdeasWingClient({
                       <div className="flex items-center justify-between border-t border-[#f0eee8] pt-4 text-[13.5px] text-[#6d6a63]">
                         <AuthorAttribution author={leadIdea.author} interactive avatarSize="xs" />
                         <Link
-                          href={hasV2 ? `/bricks/${leadIdea.id}` : `/new?derived_from=${leadIdea.id}`}
+                          href={hasV2 ? `/bricks/${leadIdea.id}` : `/new?category=experience&ref=${leadIdea.id}`}
                           className={`inline-flex items-center gap-1.5 font-medium hover:underline ${
-                            hasV2 ? "text-[#141413]" : "text-[#b85614]"
+                            hasV2 ? "text-[#141413]" : "text-[#2a4b8d]"
                           }`}
                         >
-                          <span>{hasV2 ? "Read blueprint" : "Build V2"}</span>
+                          <span>{hasV2 ? "Follow full loop" : "Try & log experience"}</span>
                           <ArrowRight className="h-3.5 w-3.5" />
                         </Link>
                       </div>
@@ -257,16 +258,17 @@ export function IdeasWingClient({
                         {hasV2 ? (
                           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#edf7f3] px-3 py-1 text-[13px] font-semibold text-[#0d6e52]">
                             <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
-                            <span>
-                              {brick.derived_count === 1
-                                ? "Has V2 built"
-                                : `${brick.derived_count} V2 builds`}
-                            </span>
+                            <span>Graduated to Skill</span>
+                          </span>
+                        ) : (brick.experience_count ?? 0) > 0 ? (
+                          <span className="inline-flex items-center gap-2 rounded-full bg-[#eff3fa] px-3 py-1 text-[13px] font-semibold text-[#2a4b8d]">
+                            <span className="h-2 w-2 rounded-full bg-[#2a4b8d]" />
+                            <span>{brick.experience_count} Field Report</span>
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-2 rounded-full bg-[#fdf3eb] px-3 py-1 text-[13px] font-semibold text-[#b85614]">
                             <span className="h-2 w-2 rounded-full bg-[#b85614]" />
-                            <span>Open — waiting for V2</span>
+                            <span>Needs first try</span>
                           </span>
                         )}
 
@@ -294,7 +296,7 @@ export function IdeasWingClient({
                           <span className="inline-flex min-w-0 items-center gap-2">
                             <GitFork className="h-4 w-4 shrink-0 text-[#0d6e52]" />
                             <span className="truncate font-medium text-[#141413]">
-                              V2: {firstV2.title}
+                              Skill: {firstV2.title}
                             </span>
                           </span>
                           <ArrowRight className="h-4 w-4 shrink-0 text-[#0d6e52]" />
@@ -307,10 +309,10 @@ export function IdeasWingClient({
 
                         {!hasV2 ? (
                           <Link
-                            href={`/new?derived_from=${brick.id}`}
-                            className="inline-flex items-center gap-1.5 font-medium text-[#b85614] hover:underline"
+                            href={`/new?category=experience&ref=${brick.id}`}
+                            className="inline-flex items-center gap-1.5 font-medium text-[#2a4b8d] hover:underline"
                           >
-                            <span>Build V2</span>
+                            <span>Try &amp; log experience</span>
                             <ArrowRight className="h-3.5 w-3.5" />
                           </Link>
                         ) : (
@@ -318,7 +320,7 @@ export function IdeasWingClient({
                             href={`/bricks/${brick.id}`}
                             className="inline-flex items-center gap-1.5 font-medium text-[#141413] hover:underline"
                           >
-                            <span>Read blueprint</span>
+                            <span>Follow full loop</span>
                             <ArrowRight className="h-3.5 w-3.5" />
                           </Link>
                         )}
