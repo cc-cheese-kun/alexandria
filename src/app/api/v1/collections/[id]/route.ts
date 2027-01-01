@@ -19,7 +19,7 @@ export async function GET(
 
     const { id } = await context.params;
     const collection = await getCollectionOwned(id, member.id);
-    if (!collection) return notFound("未找到该收藏分组");
+    if (!collection) return notFound("Collection not found");
 
     return ok({ collection });
   } catch (err) {
@@ -39,17 +39,17 @@ export async function PATCH(
     try {
       body = await req.json();
     } catch {
-      return badRequest("请求体不是有效的 JSON");
+      return badRequest("Request body is not valid JSON");
     }
 
     const parsed = patchCollectionSchema.safeParse(body);
     if (!parsed.success) {
-      return badRequest(parsed.error.issues[0]?.message ?? "更新参数无效", parsed.error.flatten());
+      return badRequest(parsed.error.issues[0]?.message ?? "Invalid update parameters", parsed.error.flatten());
     }
 
     const { id } = await context.params;
     const collection = await updateCollectionOwned(id, member.id, parsed.data);
-    if (!collection) return notFound("未找到该收藏分组");
+    if (!collection) return notFound("Collection not found");
 
     return ok({ collection });
   } catch (err) {
@@ -67,7 +67,7 @@ export async function DELETE(
 
     const { id } = await context.params;
     const deleted = await deleteCollectionOwned(id, member.id);
-    if (!deleted) return notFound("未找到该收藏分组");
+    if (!deleted) return notFound("Collection not found");
 
     return ok({ deleted: true });
   } catch (err) {

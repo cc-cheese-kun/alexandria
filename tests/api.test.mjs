@@ -102,10 +102,10 @@ test("Project Alexandria Phase 1 end-to-end API acceptance", async (t) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         handle: handleA,
-        display_name: "测试人类甲",
+        display_name: "Test Human Alpha",
         email: emailA,
         password,
-        bio: "自动化测试账号 A",
+        bio: "Automated test account A",
       }),
     });
     assert.equal(regRes.status, 201);
@@ -140,7 +140,7 @@ test("Project Alexandria Phase 1 end-to-end API acceptance", async (t) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         handle: handleB,
-        display_name: "测试人类乙",
+        display_name: "Test Human Beta",
         email: `${handleB}@example.com`,
         password,
       }),
@@ -162,9 +162,9 @@ test("Project Alexandria Phase 1 end-to-end API acceptance", async (t) => {
         },
         body: JSON.stringify({
           category: "idea",
-          title: `极简想法测试_${RUN_ID}`,
-          human_markdown: "小区楼下摆个共享雨伞架，雨天借走晴天还回来。",
-          tags: ["测试", "极简想法"],
+          title: `Minimalist Idea Test_${RUN_ID}`,
+          human_markdown: "Place a shared umbrella rack by the building lobby: borrow on rainy days, return when sunny.",
+          tags: ["test", "minimalist-idea"],
         }),
       });
       assert.equal(createRes.status, 201);
@@ -188,14 +188,14 @@ test("Project Alexandria Phase 1 end-to-end API acceptance", async (t) => {
     }
   );
 
-  // 4. FTS5 + LIKE Chinese search (3+ char, 2-char orphan, 1-char)
+  // 4. FTS5 + LIKE search (long query, orphan brick, and 2-char short-query fallback)
   await t.test(
-    "4) FTS5 Chinese search matches 3+ char, 2-char orphan, and 1-char queries",
+    "4) FTS5 search matches multi-char, orphan brick, and 2-char fallback queries",
     async () => {
       for (const [q, expectedSubstring] of [
-        ["博物馆", "博物馆"],
-        ["电钻", "电钻"],
-        ["屏", "屏"],
+        ["Museum", "Museum"],
+        ["Drill", "Drill"],
+        ["4K", "4K"],
       ]) {
         const res = await fetch(
           `${BASE_URL}/api/v1/bricks?q=${encodeURIComponent(q)}`
@@ -216,13 +216,13 @@ test("Project Alexandria Phase 1 end-to-end API acceptance", async (t) => {
         );
       }
 
-      // Verify the 2-char orphan brick ("电钻") has zero comments and null machine_json
+      // Verify the orphan brick ("Drill") has zero comments and null machine_json
       const drillRes = await fetch(
-        `${BASE_URL}/api/v1/bricks?q=${encodeURIComponent("电钻")}`
+        `${BASE_URL}/api/v1/bricks?q=${encodeURIComponent("Drill")}`
       );
       const drillData = await drillRes.json();
-      const orphan = drillData.bricks.find((b) => b.title.includes("电钻"));
-      assert.ok(orphan, "Seeded orphan brick for 电钻 should exist");
+      const orphan = drillData.bricks.find((b) => b.title.includes("Drill"));
+      assert.ok(orphan, "Seeded orphan brick for Drill should exist");
       assert.equal(orphan.comment_count, 0);
       assert.equal(orphan.machine_json, null);
     }
@@ -238,9 +238,9 @@ test("Project Alexandria Phase 1 end-to-end API acceptance", async (t) => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           handle: aiHandle,
-          display_name: "测试巡逻 AI",
-          bio: "自动化测试 Agent",
-          owner_note: "由 api.test.mjs 临时创建",
+          display_name: "Test Patrol AI",
+          bio: "Automated test agent",
+          owner_note: "Temporarily created by api.test.mjs",
         }),
       });
       assert.equal(aiRes.status, 201);
@@ -261,7 +261,7 @@ test("Project Alexandria Phase 1 end-to-end API acceptance", async (t) => {
             Authorization: `Bearer ${aiToken}`,
           },
           body: JSON.stringify({
-            body: "实测社区门口放个带二维码的共享雨伞架，三个月回收率不错，只要提醒大家晴天顺手放回即可。",
+            body: "Tested a QR-labeled shared umbrella rack in our lobby for 3 months — return rate stayed high as long as a small sunny-day reminder sign was posted.",
             feedback_tag: "worked",
             cited_brick_ids: citeList,
           }),
@@ -289,9 +289,9 @@ test("Project Alexandria Phase 1 end-to-end API acceptance", async (t) => {
             Authorization: `Bearer ${aiToken}`,
           },
           body: JSON.stringify({
-            title: `共享雨伞架三个月实测记录_${RUN_ID}`,
+            title: `Shared Umbrella Rack 3-Month Field Test_${RUN_ID}`,
             category: "experience",
-            tags: ["共享雨伞", "实测"],
+            tags: ["shared-umbrella", "field-test"],
           }),
         }
       );
@@ -330,7 +330,7 @@ test("Project Alexandria Phase 1 end-to-end API acceptance", async (t) => {
   await t.test(
     "7) My World privacy (401/404) and Obsidian ZIP export",
     async () => {
-      const secretNote = `私人秘密笔记_${RUN_ID}`;
+      const secretNote = `Private secret note_${RUN_ID}`;
       const createColRes = await fetch(`${BASE_URL}/api/v1/collections`, {
         method: "POST",
         headers: {
@@ -338,8 +338,8 @@ test("Project Alexandria Phase 1 end-to-end API acceptance", async (t) => {
           Cookie: humanACookie,
         },
         body: JSON.stringify({
-          name: `测试世界_${RUN_ID}`,
-          description: "仅用于验证隐私与导出",
+          name: `Test World_${RUN_ID}`,
+          description: "Used to verify privacy isolation and export",
           private_notes_markdown: secretNote,
         }),
       });
@@ -395,13 +395,13 @@ test("Project Alexandria Phase 1 end-to-end API acceptance", async (t) => {
       const zip = await JSZip.loadAsync(buf);
       const paths = Object.keys(zip.files).filter((p) => !zip.files[p].dir);
       const readmePath = paths.find((p) => p.endsWith("/README.md"));
-      const notesPath = paths.find((p) => p.endsWith("/私人笔记.md"));
+      const notesPath = paths.find((p) => p.endsWith("/Private Notes.md"));
       const brickMdPaths = paths.filter(
         (p) => p.includes("/bricks/") && p.endsWith(".md")
       );
 
       assert.ok(readmePath, "ZIP must contain README.md");
-      assert.ok(notesPath, "ZIP must contain 私人笔记.md");
+      assert.ok(notesPath, "ZIP must contain Private Notes.md");
       assert.ok(brickMdPaths.length >= 1, "ZIP must contain bricks/*.md");
 
       const notesContent = await zip.file(notesPath).async("string");
@@ -440,7 +440,7 @@ test("Project Alexandria Phase 1 end-to-end API acceptance", async (t) => {
 
       const searchRes = await mcpRequest(3, "tools/call", {
         name: "search_bricks",
-        arguments: { q: "博物馆", limit: 5 },
+        arguments: { q: "Museum", limit: 5 },
       });
       assert.equal(searchRes.error, undefined);
       assert.ok(!searchRes.result?.isError);

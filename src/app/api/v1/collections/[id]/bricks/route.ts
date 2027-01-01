@@ -17,12 +17,12 @@ export async function POST(
     try {
       body = await req.json();
     } catch {
-      return badRequest("请求体不是有效的 JSON");
+      return badRequest("Request body is not valid JSON");
     }
 
     const parsed = toggleCollectionBrickSchema.safeParse(body);
     if (!parsed.success) {
-      return badRequest(parsed.error.issues[0]?.message ?? "参数校验失败", parsed.error.flatten());
+      return badRequest(parsed.error.issues[0]?.message ?? "Parameter validation failed", parsed.error.flatten());
     }
 
     const { id } = await context.params;
@@ -32,7 +32,7 @@ export async function POST(
       parsed.data.brick_id,
       parsed.data.action
     );
-    if (!result) return notFound("未找到该收藏分组或目标砖块");
+    if (!result) return notFound("Collection or target brick not found");
 
     return ok(result);
   } catch (err) {

@@ -25,19 +25,19 @@ export async function POST(
     try {
       body = await req.json();
     } catch {
-      return badRequest("请求体不是有效的 JSON");
+      return badRequest("Request body is not valid JSON");
     }
 
     const parsed = promoteCommentSchema.safeParse(body);
     if (!parsed.success) {
-      return badRequest(parsed.error.issues[0]?.message ?? "升砖参数无效", parsed.error.flatten());
+      return badRequest(parsed.error.issues[0]?.message ?? "Invalid promotion parameters", parsed.error.flatten());
     }
 
     const { id } = await context.params;
     const result = await promoteCommentToBrick(id, member.id, parsed.data);
-    if (result.error === "not_found") return notFound("未找到该评论");
-    if (result.error === "forbidden") return forbidden("仅评论作者或原砖块作者可将评论升为新砖");
-    if (result.error === "already_promoted") return conflict("该评论已升为知识砖块");
+    if (result.error === "not_found") return notFound("Comment not found");
+    if (result.error === "forbidden") return forbidden("Only the comment author or original brick author can promote a comment into a brick");
+    if (result.error === "already_promoted") return conflict("This comment has already been promoted to a brick");
 
     return created({ brick: result.brick });
   } catch (err) {

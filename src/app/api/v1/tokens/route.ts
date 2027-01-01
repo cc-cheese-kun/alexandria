@@ -25,12 +25,12 @@ export async function POST(req: Request) {
     try {
       body = await req.json();
     } catch {
-      return badRequest("请求体不是有效的 JSON");
+      return badRequest("Request body is not valid JSON");
     }
 
     const parsed = createTokenSchema.safeParse(body);
     if (!parsed.success) {
-      return badRequest(parsed.error.issues[0]?.message ?? "令牌参数无效", parsed.error.flatten());
+      return badRequest(parsed.error.issues[0]?.message ?? "Invalid token parameters", parsed.error.flatten());
     }
 
     const { rawToken, info } = await issueApiToken(member.id, parsed.data.label);

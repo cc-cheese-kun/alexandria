@@ -22,13 +22,13 @@ export async function GET(
   try {
     const { name } = await context.params;
     if (!name || !SAFE_NAME_RE.test(name) || name.includes("..")) {
-      return notFound("无效的文件名");
+      return notFound("Invalid file name");
     }
 
     const uploadDir = path.resolve(process.cwd(), "data", "uploads");
     const targetPath = path.resolve(uploadDir, name);
     if (!targetPath.startsWith(uploadDir + path.sep)) {
-      return notFound("无效的文件路径");
+      return notFound("Invalid file path");
     }
 
     let data: Buffer;
@@ -36,7 +36,7 @@ export async function GET(
       data = await fs.readFile(targetPath);
     } catch (err: unknown) {
       const code = (err as NodeJS.ErrnoException)?.code;
-      if (code === "ENOENT") return notFound("未找到该文件");
+      if (code === "ENOENT") return notFound("File not found");
       throw err;
     }
 

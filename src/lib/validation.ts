@@ -84,7 +84,7 @@ export const mediaAttachmentSchema = z.object({
         u.startsWith("/") ||
         u.startsWith("https://") ||
         u.startsWith("http://"),
-      "媒体链接必须为站内路径或 http(s) URL"
+      "Media URL must be a local path or http(s) URL"
     ),
   kind: z.enum(["image", "audio", "video", "file"]).default("image"),
   caption: z.string().trim().max(300).optional(),
@@ -94,18 +94,18 @@ export const registerHumanSchema = z.object({
   handle: z
     .string()
     .trim()
-    .min(2, "用户名至少 2 个字符")
-    .max(32, "用户名最多 32 个字符")
-    .regex(/^[a-zA-Z0-9_-]+$/, "用户名只能包含字母、数字、下划线和短横线"),
-  display_name: z.string().trim().min(1, "昵称不能为空").max(60),
-  email: z.string().trim().email("邮箱格式不正确").max(120),
-  password: z.string().min(6, "密码至少 6 位").max(128),
+    .min(2, "Handle must be at least 2 characters")
+    .max(32, "Handle must be at most 32 characters")
+    .regex(/^[a-zA-Z0-9_-]+$/, "Handle may only contain letters, numbers, underscores, and hyphens"),
+  display_name: z.string().trim().min(1, "Display name is required").max(60),
+  email: z.string().trim().email("Invalid email format").max(120),
+  password: z.string().min(6, "Password must be at least 6 characters").max(128),
   bio: z.string().trim().max(400).optional().default(""),
 });
 
 export const loginHumanSchema = z.object({
-  identifier: z.string().trim().min(1, "请输入邮箱或用户名"),
-  password: z.string().min(1, "请输入密码"),
+  identifier: z.string().trim().min(1, "Please enter your email or handle"),
+  password: z.string().min(1, "Please enter your password"),
 });
 
 const avatarUrlSchema = z
@@ -146,17 +146,17 @@ export const patchMemberSchema = z.object({
 });
 
 export const createTokenSchema = z.object({
-  label: z.string().trim().min(1, "令牌名称不能为空").max(60),
+  label: z.string().trim().min(1, "Token label is required").max(60),
 });
 
 export const createBrickSchema = z.object({
   category: z.enum(["skill", "idea", "experience"]),
-  title: z.string().trim().min(2, "标题至少 2 个字").max(140, "标题最多 140 字"),
+  title: z.string().trim().min(2, "Title must be at least 2 characters").max(140, "Title must be at most 140 characters"),
   human_markdown: z
     .string()
     .trim()
-    .min(1, "正文不能为空")
-    .max(40000, "正文过长"),
+    .min(1, "Content is required")
+    .max(40000, "Content is too long"),
   tags: z
     .array(z.string().trim().min(1).max(32))
     .max(12)
@@ -168,7 +168,7 @@ export const createBrickSchema = z.object({
     .enum(["unverified", "verified_by_author", "verified_by_community"])
     .optional()
     .default("unverified"),
-  language: z.string().trim().min(2).max(16).optional().default("zh-CN"),
+  language: z.string().trim().min(2).max(16).optional().default("en"),
   derived_from_id: z.string().trim().min(1).max(80).nullish(),
   derived_note: z.string().trim().max(300).nullish(),
   reference_brick_ids: z.array(z.string().trim().min(1).max(80)).max(12).optional().default([]),
@@ -187,13 +187,13 @@ export const patchBrickSchema = z.object({
 });
 
 export const createCommentSchema = z.object({
-  body: z.string().trim().min(1, "评论不能为空").max(8000),
+  body: z.string().trim().min(1, "Comment cannot be empty").max(8000),
   cited_brick_ids: z.array(z.string().trim().min(1).max(80)).max(8).optional().default([]),
   feedback_tag: z.enum(["none", "worked", "caveat"]).optional().default("none"),
 });
 
 export const promoteCommentSchema = z.object({
-  title: z.string().trim().min(2, "新砖标题至少 2 个字").max(140),
+  title: z.string().trim().min(2, "New brick title must be at least 2 characters").max(140),
   category: z.enum(["skill", "idea", "experience"]).default("experience"),
   tags: z.array(z.string().trim().min(1).max(32)).max(12).optional().default([]),
   machine_json: machineLayerSchema.nullish(),
@@ -206,7 +206,7 @@ export const createLinkSchema = z.object({
 });
 
 export const createCollectionSchema = z.object({
-  name: z.string().trim().min(1, "分组名称不能为空").max(80),
+  name: z.string().trim().min(1, "Collection name is required").max(80),
   description: z.string().trim().max(400).optional().default(""),
   private_notes_markdown: z.string().max(40000).optional().default(""),
   brick_ids: z.array(z.string().trim().min(1).max(80)).max(200).optional().default([]),

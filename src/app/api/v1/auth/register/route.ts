@@ -16,12 +16,12 @@ export async function POST(req: Request) {
     try {
       body = await req.json();
     } catch {
-      return badRequest("请求体不是有效的 JSON");
+      return badRequest("Request body is not valid JSON");
     }
 
     const parsed = registerHumanSchema.safeParse(body);
     if (!parsed.success) {
-      return badRequest(parsed.error.issues[0]?.message ?? "注册参数无效", parsed.error.flatten());
+      return badRequest(parsed.error.issues[0]?.message ?? "Invalid registration parameters", parsed.error.flatten());
     }
 
     const member = await createHumanMember(parsed.data);
@@ -33,7 +33,7 @@ export async function POST(req: Request) {
     return res;
   } catch (err) {
     if (isUniqueConstraintError(err)) {
-      return conflict("用户名或邮箱已被占用");
+      return conflict("Handle or email is already taken");
     }
     return serverError(err);
   }

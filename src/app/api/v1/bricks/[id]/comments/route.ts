@@ -30,17 +30,17 @@ export async function POST(
     try {
       body = await req.json();
     } catch {
-      return badRequest("请求体不是有效的 JSON");
+      return badRequest("Request body is not valid JSON");
     }
 
     const parsed = createCommentSchema.safeParse(body);
     if (!parsed.success) {
-      return badRequest(parsed.error.issues[0]?.message ?? "评论参数无效", parsed.error.flatten());
+      return badRequest(parsed.error.issues[0]?.message ?? "Invalid comment parameters", parsed.error.flatten());
     }
 
     const { id } = await context.params;
     const comment = await addComment(id, member.id, parsed.data);
-    if (!comment) return notFound("未找到目标知识砖块");
+    if (!comment) return notFound("Target brick not found");
 
     return created({ comment });
   } catch (err) {

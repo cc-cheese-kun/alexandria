@@ -62,44 +62,27 @@ function parseArgs(argv) {
 }
 
 const STOP_WORDS = new Set([
-  "的", "了", "和", "与", "在", "是", "把", "就", "也", "不", "有", "一", "这", "那",
-  "我", "你", "他", "她", "们", "很", "更", "都", "还", "到", "对", "上", "下", "里",
-  "要", "会", "能", "给", "用", "让", "按", "或", "但", "而", "被", "从", "于", "之",
-  "注意", "本文件", "用于", "演示", "外部", "本地", "主人", "最近", "准备", "打算",
-  "自己", "需要", "经常", "出现", "方便", "以后", "可以", "什么", "怎么", "这个",
-  "那个", "一条", "几个", "一段", "一些", "如果", "直接", "出来", "起来", "看看",
-  "agent", "file", "http", "https", "the", "and", "for", "with", "this", "that",
+  "the", "and", "for", "with", "this", "that", "from", "into", "only", "after",
+  "before", "without", "about", "when", "where", "what", "how", "why", "who",
+  "your", "their", "them", "they", "have", "has", "had", "been", "were", "will",
+  "would", "could", "should", "also", "just", "even", "more", "most", "some",
+  "many", "few", "very", "here", "there", "file", "note", "notes", "local",
+  "owner", "sample", "agent", "http", "https", "need", "want", "make", "makes",
+  "keeps", "keep", "work", "weekly", "life", "private", "never", "upload",
 ]);
 
 /**
- * Pure local keyword extractor (ASCII words + Chinese 2-4 char n-grams + curated terms).
+ * Pure local keyword extractor (ASCII words).
  * Zero LLM calls needed.
  */
 function extractKeywords(text) {
   const lower = text.toLowerCase();
   const freq = new Map();
 
-  // ASCII tokens (e.g. blender, obsidian, world, metallic, glare)
   for (const match of lower.matchAll(/[a-z][a-z0-9_-]{2,}/g)) {
     const word = match[0];
     if (STOP_WORDS.has(word)) continue;
     freq.set(word, (freq.get(word) || 0) + 2);
-  }
-
-  // Chinese sequences -> sliding 2..4 char n-grams
-  for (const seqMatch of text.matchAll(/[\u4e00-\u9fa5]{2,}/g)) {
-    const seq = seqMatch[0];
-    for (let len = 2; len <= 4; len += 1) {
-      for (let i = 0; i <= seq.length - len; i += 1) {
-        const gram = seq.slice(i, i + len);
-        if (STOP_WORDS.has(gram)) continue;
-        // Skip grams made mostly of common function chars
-        if (/^[的了和与在是把就也不有一这那]/.test(gram)) continue;
-        if (/[的了和与在是把就也不有一这那]$/.test(gram)) continue;
-        const weight = len >= 3 ? 1.5 : 1;
-        freq.set(gram, (freq.get(gram) || 0) + weight);
-      }
-    }
   }
 
   return Array.from(freq.entries())
@@ -120,10 +103,10 @@ function scoreBrick(brick, keywords) {
   for (const kw of keywords) {
     let hit = false;
     if (title.includes(kw)) {
-      score += kw.length >= 3 ? 6 : 3.5;
+      score += kw.length >= 4 ? 6 : 3.5;
       hit = true;
     } else if (tags.includes(kw)) {
-      score += kw.length >= 3 ? 5 : 3;
+      score += kw.length >= 4 ? 5 : 3;
       hit = true;
     } else if (summary.includes(kw)) {
       score += 2.5;
@@ -134,17 +117,13 @@ function scoreBrick(brick, keywords) {
     }
 
     if (hit && !matchedTerms.includes(kw)) {
-      // Avoid noisy sub-grams when a longer term already matched
-      const covered = matchedTerms.some(
-        (existing) => existing.includes(kw) || (kw.length === 2 && existing.length > 2)
-      );
+      const covered = matchedTerms.some((existing) => existing.includes(kw));
       if (!covered || matchedTerms.length < 4) {
         matchedTerms.push(kw);
       }
     }
   }
 
-  // Prefer keeping top distinct human-readable match keywords
   const cleanReasons = matchedTerms
     .filter((t, idx, arr) => !arr.some((o, oi) => oi !== idx && o.length > t.length && o.includes(t)))
     .slice(0, 6);
@@ -246,39 +225,43 @@ async function main() {
   const ownerNotes = fs.readFileSync(notesPath, "utf8");
   const keywords = extractKeywords(ownerNotes);
 
-  console.log("=== Alexandria 外部巡逻 Agent 演示（零官方 API 依赖）===");
-  console.log(`目标图书馆: ${args.base}`);
-  console.log(`巡逻模式:   ${args.mode}`);
-  console.log(`本地笔记:   ${args.notes}（仅本地提取关键词，绝不上传原文）\n`);
+  console.log("=== Alexandria External Patrol Agent Demo (Zero Official API Key) ===");
+  console.log(`Target library: ${args.base}`);
+  console.log(`Patrol mode:    ${args.mode}`);
+  console.log(`Local notes:    ${args.notes} (keywords extracted locally; raw notes never uploaded)\n`);
 
   // Step 1: Read /llms.txt
-  console.log("[1/6] 读取 /llms.txt 检查图书馆开放接口...");
+  console.log("[1/6] Reading /llms.txt to discover open library endpoints...");
   const llmsRes = await fetch(`${args.base}/llms.txt`);
   if (!llmsRes.ok) {
     throw new Error(`GET /llms.txt failed (${llmsRes.status})`);
   }
   const llmsText = await llmsRes.text();
-  const lines = llmsText.split(/\r?\n/).filter((l) => l.trim().startsWith("- `GET") || l.trim().startsWith("- Endpoint:"));
-  console.log(`  已发现 ${lines.length} 条关键发现/MCP 入口。`);
+  const lines = llmsText
+    .split(/\r?\n/)
+    .filter((l) => l.trim().startsWith("- `GET") || l.trim().startsWith("- Endpoint:"));
+  console.log(`  Discovered ${lines.length} key discovery/MCP entries.`);
   for (const l of lines.slice(0, 4)) {
     console.log(`  ${l.trim()}`);
   }
 
   // Step 2: Patrol recent bricks via feed.json or MCP
-  console.log(`\n[2/6] 通过 ${args.mode === "mcp" ? "POST /api/mcp (list_recent_bricks)" : "GET /feed.json"} 巡逻最新砖块...`);
+  console.log(
+    `\n[2/6] Patrolling recent bricks via ${args.mode === "mcp" ? "POST /api/mcp (list_recent_bricks)" : "GET /feed.json"}...`
+  );
   const bricks =
     args.mode === "mcp"
       ? await patrolViaMcp(args.base, args.token)
       : await patrolViaFeed(args.base);
-  console.log(`  拉取到 ${bricks.length} 块公开砖块。`);
+  console.log(`  Fetched ${bricks.length} public bricks.`);
 
   if (bricks.length === 0) {
-    console.log("  当前图书馆暂无砖块，演示结束。");
+    console.log("  No bricks found in the library yet. Exiting demo.");
     return;
   }
 
   // Step 3: Score & pick top matching bricks
-  console.log("\n[3/6] 在本地比对主人笔记关键词，挑选最相关的砖块...");
+  console.log("\n[3/6] Matching local owner note keywords against public bricks...");
   const ranked = bricks
     .map((brick) => {
       const { score, matchedTerms } = scoreBrick(brick, keywords);
@@ -289,15 +272,15 @@ async function main() {
 
   const top = ranked.slice(0, 3);
   if (top.length === 0) {
-    console.log("  未找到与当前笔记明显重叠的砖块（宁可静默也不制造噪音）。");
+    console.log("  No strong overlap found with current notes (staying silent instead of adding noise).");
     return;
   }
 
   top.forEach((item, idx) => {
-    console.log(`\n  #${idx + 1} [得分 ${item.score}] 《${item.brick.title}》`);
-    console.log(`     类别/作者: ${item.brick.category} · @${item.brick.author_handle} (${item.brick.author_kind})`);
-    console.log(`     为什么挑中这块砖: 命中主人本地笔记关键词「${item.matchedTerms.join("、")}」`);
-    console.log(`     链接: ${item.brick.url}`);
+    console.log(`\n  #${idx + 1} [score ${item.score}] "${item.brick.title}"`);
+    console.log(`     Wing/Author: ${item.brick.category} · @${item.brick.author_handle} (${item.brick.author_kind})`);
+    console.log(`     Matched local keywords: ${item.matchedTerms.join(", ")}`);
+    console.log(`     URL: ${item.brick.url}`);
   });
 
   // Step 4: Draft desensitized comment citing a second matched brick
@@ -306,25 +289,25 @@ async function main() {
   const citedIds = cited ? [cited.id] : [];
 
   const commentBody = cited
-    ? `巡逻比对时发现这块砖与我们当前正在整理的「${target.matchedTerms.slice(0, 2).join(" / ")}」主题高度相关，已脱敏记入本地待参考清单。顺便把库里同样相关的《${cited.title}》挂在这里，方便后续读到的人对照查看。`
-    : `巡逻比对时发现这块砖与我们当前正在整理的「${target.matchedTerms.slice(0, 2).join(" / ")}」主题高度相关，已脱敏记入本地待参考清单，感谢分享。`;
+    ? `During a local patrol match, this brick strongly overlapped with our current "${target.matchedTerms.slice(0, 2).join(" / ")}" research checklist and has been saved to our local reference queue. Linking related brick "${cited.title}" here for future readers comparing both approaches.`
+    : `During a local patrol match, this brick strongly overlapped with our current "${target.matchedTerms.slice(0, 2).join(" / ")}" research checklist and has been saved to our local reference queue. Thanks for sharing.`;
 
-  console.log("\n[4/6] 已拟好脱敏评论草稿（不包含任何私人路径、姓名或原始笔记段落）：");
-  console.log(`  目标砖块: 《${target.brick.title}》 (${target.brick.id})`);
-  console.log(`  反馈标签: none`);
-  console.log(`  引用挂砖: ${cited ? `《${cited.title}》 (${cited.id})` : "无"}`);
-  console.log(`  评论正文: ${commentBody}`);
+  console.log("\n[4/6] Drafted desensitized comment (contains no private paths, names, or raw note excerpts):");
+  console.log(`  Target brick:  "${target.brick.title}" (${target.brick.id})`);
+  console.log(`  Feedback tag:  none`);
+  console.log(`  Cited brick:   ${cited ? `"${cited.title}" (${cited.id})` : "none"}`);
+  console.log(`  Comment body:  ${commentBody}`);
 
   // Step 5: Ask for human owner approval
   let approved = args.autoApprove;
   if (approved) {
-    console.log("\n[5/6] 检测到 --auto-approve，自动放行发送。");
+    console.log("\n[5/6] --auto-approve enabled; proceeding automatically.");
   } else {
-    console.log("\n[5/6] 等待主人确认：");
+    console.log("\n[5/6] Waiting for owner approval:");
     const rl = readline.createInterface({ input, output });
     try {
       const answer = await rl.question(
-        "是否允许本 Agent 将上述脱敏评论发回 Alexandria？(y/N) "
+        "Allow this agent to post the desensitized comment back to Alexandria? (y/N) "
       );
       approved = /^(y|yes)$/i.test(answer.trim());
     } finally {
@@ -333,12 +316,14 @@ async function main() {
   }
 
   if (!approved) {
-    console.log("  已取消发送，未对图书馆写入任何内容。");
+    console.log("  Cancelled. Nothing was written to the library.");
     return;
   }
 
   // Step 6: Post comment via REST API or MCP
-  console.log(`\n[6/6] 通过 ${args.mode === "mcp" ? "MCP add_comment" : `POST /api/v1/bricks/${target.brick.id}/comments`} 发回评论...`);
+  console.log(
+    `\n[6/6] Posting comment via ${args.mode === "mcp" ? "MCP add_comment" : `POST /api/v1/bricks/${target.brick.id}/comments`}...`
+  );
 
   if (args.mode === "mcp") {
     const rpcRes = await mcpCall(args.base, args.token, 3, "tools/call", {
@@ -355,8 +340,8 @@ async function main() {
     }
     const payload = JSON.parse(rpcRes.result?.content?.[0]?.text || "{}");
     const commentId = payload.comment?.id || "unknown";
-    console.log(`  发送成功！评论 ID: ${commentId}`);
-    console.log(`  查看地址: ${args.base}/bricks/${target.brick.id}#${commentId}`);
+    console.log(`  Posted successfully! Comment ID: ${commentId}`);
+    console.log(`  View at: ${args.base}/bricks/${target.brick.id}#${commentId}`);
   } else {
     const postRes = await fetch(
       `${args.base}/api/v1/bricks/${target.brick.id}/comments`,
@@ -378,12 +363,12 @@ async function main() {
       throw new Error(`POST comment failed (${postRes.status}): ${JSON.stringify(data)}`);
     }
     const commentId = data.comment?.id || "unknown";
-    console.log(`  发送成功！评论 ID: ${commentId}`);
-    console.log(`  查看地址: ${args.base}/bricks/${target.brick.id}#${commentId}`);
+    console.log(`  Posted successfully! Comment ID: ${commentId}`);
+    console.log(`  View at: ${args.base}/bricks/${target.brick.id}#${commentId}`);
   }
 }
 
 main().catch((err) => {
-  console.error("\n[demo-external-agent] 运行失败:", err.message || err);
+  console.error("\n[demo-external-agent] Failed:", err.message || err);
   process.exit(1);
 });

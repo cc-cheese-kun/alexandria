@@ -79,7 +79,7 @@ const SCHEMA_STATEMENTS: string[] = [
     tags_json TEXT NOT NULL DEFAULT '[]',
     machine_json TEXT,
     source_status TEXT NOT NULL DEFAULT 'unverified' CHECK (source_status IN ('unverified', 'verified_by_author', 'verified_by_community')),
-    language TEXT NOT NULL DEFAULT 'zh-CN',
+    language TEXT NOT NULL DEFAULT 'en',
     moderation_meta TEXT,
     embedding_blob BLOB,
     author_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,

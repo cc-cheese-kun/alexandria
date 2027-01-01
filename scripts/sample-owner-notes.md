@@ -1,16 +1,16 @@
-# 主人本周工作与生活笔记（本地私有示例）
+# Owner Weekly Work & Life Notes (Local Private Sample)
 
-> 注意：本文件仅用于演示外部 Agent 如何在本地读取主人笔记、去社区巡逻匹配知识砖块，并在人工确认后发出**脱敏**评论。绝对不应原样上传本文件。
+> Note: This file is only for demonstrating how an external agent reads local owner notes, patrols Alexandria for matching knowledge bricks, and posts a **desensitized** comment only after explicit human approval. Never upload this file verbatim.
 
-## 1. 家庭口述历史整理
-- 这周末准备回家看爷爷奶奶，顺便把家里旧相册和几段老录音整理出来。
-- 之前想做一个纯离线网页时间线，方便以后拷到 U 盘里发给亲戚，不用依赖网盘。
-- 担心直接举着手机拍老人会紧张，也在找免费开源的音频压缩和模糊年份记录方式。
+## 1. Family Oral History Archive
+- Heading home this weekend to visit my grandparents and organize old photo albums along with a few voice recordings.
+- Want to assemble a double-click offline web timeline that can live on a USB drive for relatives without depending on cloud storage.
+- Worried that pointing a phone camera directly at elders makes them tense; also looking for tips on audio compression and recording fuzzy dates.
 
-## 2. Blender 夜景场景收尾
-- 最近在修一段城市街道夜景，车窗和建筑玻璃反光总是发灰发雾，调高 Metallic 也没改善。
-- 需要看看别人怎么排查 World 环境光、单面薄玻璃材质和 Glare 阈值。
+## 2. Blender Nighttime Street Scene Polish
+- Wrapping up a nighttime city street render where car windows and storefront glass reflections look milky and hazy, even after adjusting Metallic.
+- Need a checklist for auditing World lighting, thin single-sided glass shaders, and compositor glare thresholds.
 
-## 3. Obsidian 外部卡片去重规范
-- 接了几个巡逻脚本往本地 Obsidian 里同步卡片，经常出现同一条内容改个标题重复入库。
-- 打算定一条硬规矩：必须保留外部 ID 和原链，原文和自己的私人批注分开存放，缺失字段直接留空不乱补。
+## 3. Obsidian External Note Deduplication Rules
+- Connected a few patrol scripts that sync cards into my local Obsidian vault, and the same entry keeps getting duplicated whenever a title changes.
+- Need strict provenance rules: preserve external ID and canonical source URL, separate source text from personal annotations, and keep missing fields blank instead of guessing.

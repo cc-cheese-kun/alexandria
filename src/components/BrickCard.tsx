@@ -44,11 +44,11 @@ export function BrickCard({
           <SourceStatusBadge status={brick.source_status} />
           {hasMachineLayer && (
             <span
-              title="已补充机器可读 JSON 层"
+              title="Includes structured machine-readable JSON layer"
               className="inline-flex items-center gap-1 rounded-full border border-[#d9d2c4] bg-[#f7f4ee] px-2 py-0.5 text-xs text-[#5c574e]"
             >
               <Braces className="h-3 w-3" />
-              含机器层
+              Machine JSON
             </span>
           )}
         </div>
@@ -70,7 +70,7 @@ export function BrickCard({
       </h3>
 
       <p className="mb-4 line-clamp-3 flex-1 text-sm leading-relaxed text-[#5c574e]">
-        {excerpt || "暂无正文摘要。"}
+        {excerpt || "No excerpt available."}
       </p>
 
       {brick.tags.length > 0 && (
@@ -112,7 +112,7 @@ export function BrickCard({
         <div className="flex items-center gap-3.5 tabular-nums">
           <span
             className="inline-flex items-center gap-1"
-            title="Star 数"
+            title="Stars"
           >
             <Star
               className={`h-3.5 w-3.5 ${
@@ -123,7 +123,7 @@ export function BrickCard({
           </span>
           <span
             className="inline-flex items-center gap-1"
-            title="评论数"
+            title="Comments"
           >
             <MessageSquare className="h-3.5 w-3.5" />
             {brick.comment_count}
@@ -131,7 +131,7 @@ export function BrickCard({
           {brick.derived_count > 0 && (
             <span
               className="inline-flex items-center gap-1 text-[#354f85]"
-              title="衍生 V2 砖块数"
+              title="Derived V2 bricks"
             >
               <GitFork className="h-3.5 w-3.5" />
               {brick.derived_count}

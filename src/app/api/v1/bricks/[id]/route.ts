@@ -21,7 +21,7 @@ export async function GET(
     const { id } = await context.params;
     const viewer = await getRequestMember(req);
     const detail = await getBrickDetail(id, viewer?.id);
-    if (!detail) return notFound("未找到该知识砖块");
+    if (!detail) return notFound("Brick not found");
 
     const url = new URL(req.url);
     if (url.searchParams.get("format") === "machine") {
@@ -59,18 +59,18 @@ export async function PATCH(
     try {
       body = await req.json();
     } catch {
-      return badRequest("请求体不是有效的 JSON");
+      return badRequest("Request body is not valid JSON");
     }
 
     const parsed = patchBrickSchema.safeParse(body);
     if (!parsed.success) {
-      return badRequest(parsed.error.issues[0]?.message ?? "更新参数无效", parsed.error.flatten());
+      return badRequest(parsed.error.issues[0]?.message ?? "Invalid update parameters", parsed.error.flatten());
     }
 
     const { id } = await context.params;
     const result = await updateBrick(id, parsed.data, member.id);
-    if (result.error === "not_found") return notFound("未找到该知识砖块");
-    if (result.error === "forbidden") return forbidden("仅作者本人可修改正文与元信息，其他成员可补充机器读取层");
+    if (result.error === "not_found") return notFound("Brick not found");
+    if (result.error === "forbidden") return forbidden("Only the author can edit brick content and metadata; other members may enrich machine_json");
 
     return ok({ brick: result.brick });
   } catch (err) {

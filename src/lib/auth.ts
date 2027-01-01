@@ -69,16 +69,16 @@ export async function createHumanMember(input: {
     args: [id, normalizedHandle, input.display_name, input.bio ?? "", normalizedEmail, pwHash, now],
   });
 
-  // Create a default starter collection ("我的灵感世界") for immediate usability
+  // Create a default starter collection ("My Knowledge World") for immediate usability
   await db.execute({
     sql: `INSERT INTO collections (id, member_id, name, description, private_notes_markdown, brick_ids_json, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, '[]', ?, ?)`,
     args: [
       makeId("col"),
       id,
-      "我的知识世界",
-      "随手收藏的公共砖块与仅自己可见的私人笔记，可一键导出为 Obsidian Markdown 包。",
-      "在这里写只有你自己能看到的想法、拼接思路或待验证问题。",
+      "My Knowledge World",
+      "Curated public bricks and private notes visible only to you, ready for one-click Obsidian Markdown export.",
+      "Write private ideas, synthesis notes, or open questions here — visible only to you.",
       now,
       now,
     ],

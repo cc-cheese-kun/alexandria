@@ -10,17 +10,17 @@ export async function POST(req: Request) {
     try {
       body = await req.json();
     } catch {
-      return badRequest("请求体不是有效的 JSON");
+      return badRequest("Request body is not valid JSON");
     }
 
     const parsed = loginHumanSchema.safeParse(body);
     if (!parsed.success) {
-      return badRequest(parsed.error.issues[0]?.message ?? "登录参数无效", parsed.error.flatten());
+      return badRequest(parsed.error.issues[0]?.message ?? "Invalid login parameters", parsed.error.flatten());
     }
 
     const member = await verifyHumanLogin(parsed.data.identifier, parsed.data.password);
     if (!member) {
-      return unauthorized("邮箱/用户名或密码不正确");
+      return unauthorized("Invalid email/handle or password");
     }
 
     const { token, expiresAt } = await createSession(member.id);

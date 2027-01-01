@@ -13,7 +13,7 @@ export async function DELETE(
 
     const { id } = await context.params;
     const deleted = await revokeApiToken(id, member.id);
-    if (!deleted) return notFound("未找到该令牌或无权吊销");
+    if (!deleted) return notFound("Token not found or unauthorized to revoke");
 
     return ok({ deleted: true });
   } catch (err) {

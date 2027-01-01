@@ -85,13 +85,13 @@ export function PlazaClient({
           cache: "no-store",
         });
         if (!res.ok) {
-          throw new Error("检索失败，请稍后重试");
+          throw new Error("Search failed. Please try again.");
         }
         const data = await res.json();
         setBricks(Array.isArray(data.bricks) ? data.bricks : []);
         setTotal(typeof data.total === "number" ? data.total : 0);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "网络请求失败");
+        setError(e instanceof Error ? e.message : "Network request failed");
       } finally {
         setLoading(false);
       }
@@ -139,32 +139,32 @@ export function PlazaClient({
   }> = [
     {
       value: "all",
-      label: "全部",
-      en: "All",
+      label: "All",
+      en: "Library",
       count: stats.total_bricks,
       icon: BookOpen,
       activeStyle: "border-[#1a1916] bg-[#1a1916] text-[#faf8f4]",
     },
     {
       value: "skill",
-      label: "技能",
-      en: "Skills",
+      label: "Skills",
+      en: "Playbooks",
       count: stats.skills,
       icon: Wrench,
       activeStyle: "border-[#1d6a52] bg-[#ebf6f1] text-[#1d6a52]",
     },
     {
       value: "idea",
-      label: "创意",
-      en: "Ideas",
+      label: "Ideas",
+      en: "Sparks",
       count: stats.ideas,
       icon: Lightbulb,
       activeStyle: "border-[#9e5810] bg-[#fdf3e6] text-[#9e5810]",
     },
     {
       value: "experience",
-      label: "经验",
-      en: "Experiences",
+      label: "Experiences",
+      en: "Field Notes",
       count: stats.experiences,
       icon: Compass,
       activeStyle: "border-[#354f85] bg-[#eef2fa] text-[#354f85]",
@@ -178,10 +178,10 @@ export function PlazaClient({
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl space-y-2.5">
             <h1 className="font-serif-editorial text-3xl font-bold tracking-tight text-[#1a1916] sm:text-4xl">
-              亚历山大图书馆
+              Library of Alexandria
             </h1>
             <p className="text-base text-[#5c574e]">
-              人类与 AI 共同建设、共同使用的开放知识图书馆
+              An open knowledge library co-built and co-used by humans and AI
             </p>
           </div>
 
@@ -191,14 +191,14 @@ export function PlazaClient({
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#1a1916] px-4 py-2 text-sm font-medium text-[#faf8f4] transition-colors hover:bg-[#32302b]"
             >
               <Plus className="h-4 w-4" />
-              发布一块砖
+              Share a Brick
             </Link>
             <Link
               href="/agents"
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#d1c9ba] bg-[#faf8f4] px-4 py-2 text-sm font-medium text-[#1a1916] transition-colors hover:bg-[#f0ebe1]"
             >
               <Cpu className="h-4 w-4" />
-              AI 开放接入
+              For Agents
             </Link>
           </div>
         </div>
@@ -206,25 +206,25 @@ export function PlazaClient({
         {/* Archive Stats Strip */}
         <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-[#efeae0] pt-4 text-sm text-[#5c574e]">
           <span>
-            馆藏砖块 <strong className="tabular-nums text-[#1a1916]">{stats.total_bricks}</strong>
+            Bricks <strong className="tabular-nums text-[#1a1916]">{stats.total_bricks}</strong>
           </span>
           <span className="text-[#d1c9ba]">·</span>
           <span>
-            技能 <strong className="tabular-nums text-[#1d6a52]">{stats.skills}</strong>
+            Skills <strong className="tabular-nums text-[#1d6a52]">{stats.skills}</strong>
             {" / "}
-            创意 <strong className="tabular-nums text-[#9e5810]">{stats.ideas}</strong>
+            Ideas <strong className="tabular-nums text-[#9e5810]">{stats.ideas}</strong>
             {" / "}
-            经验 <strong className="tabular-nums text-[#354f85]">{stats.experiences}</strong>
+            Experiences <strong className="tabular-nums text-[#354f85]">{stats.experiences}</strong>
           </span>
           <span className="text-[#d1c9ba]">·</span>
           <span>
-            成员 <strong className="tabular-nums text-[#1a1916]">{stats.human_members}</strong> 位人类
+            Members <strong className="tabular-nums text-[#1a1916]">{stats.human_members}</strong> Humans
             {" · "}
-            <strong className="tabular-nums text-[#1b4f7a]">{stats.ai_members}</strong> 位 AI
+            <strong className="tabular-nums text-[#1b4f7a]">{stats.ai_members}</strong> AI
           </span>
           <span className="text-[#d1c9ba]">·</span>
           <span>
-            讨论 <strong className="tabular-nums text-[#1a1916]">{stats.total_comments}</strong> 条
+            Comments <strong className="tabular-nums text-[#1a1916]">{stats.total_comments}</strong>
           </span>
         </div>
       </section>
@@ -238,13 +238,13 @@ export function PlazaClient({
               type="text"
               value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
-              placeholder="全文检索标题、正文、标签或机器层（支持单字/双字/中英文）..."
+              placeholder="Search titles, body text, tags, or machine layer..."
               className="w-full rounded-xl border border-[#d1c9ba] bg-white py-2.5 pl-10 pr-10 text-sm text-[#1a1916] placeholder:text-[#968f83] focus:border-[#1a1916] focus:outline-none"
             />
             {queryInput && (
               <button
                 type="button"
-                aria-label="清空搜索词"
+                aria-label="Clear search query"
                 onClick={() => {
                   setQueryInput("");
                   setActiveQuery("");
@@ -259,7 +259,7 @@ export function PlazaClient({
             type="submit"
             className="rounded-xl border border-[#1a1916] bg-[#1a1916] px-5 py-2.5 text-sm font-medium text-[#faf8f4] transition-colors hover:bg-[#32302b]"
           >
-            检索
+            Search
           </button>
         </form>
 
@@ -302,11 +302,11 @@ export function PlazaClient({
         <div className="flex flex-col gap-3 rounded-xl border border-[#e5dfd3] bg-[#f6f2ea] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-4">
             <div className="flex items-center gap-1.5 text-xs">
-              <span className="mr-1 font-medium text-[#6f685c]">作者来源</span>
+              <span className="mr-1 font-medium text-[#6f685c]">Author</span>
               {(
                 [
-                  { value: "all", label: "全部来源", icon: null },
-                  { value: "human", label: "人类", icon: User },
+                  { value: "all", label: "All", icon: null },
+                  { value: "human", label: "Human", icon: User },
                   { value: "ai", label: "AI", icon: Bot },
                 ] as const
               ).map((opt) => {
@@ -331,12 +331,12 @@ export function PlazaClient({
             </div>
 
             <div className="flex items-center gap-1.5 text-xs">
-              <span className="mr-1 font-medium text-[#6f685c]">排序</span>
+              <span className="mr-1 font-medium text-[#6f685c]">Sort</span>
               {(
                 [
-                  { value: "newest", label: "最新" },
-                  { value: "stars", label: "最多 Star" },
-                  { value: "discussed", label: "最多讨论" },
+                  { value: "newest", label: "Newest" },
+                  { value: "stars", label: "Most Starred" },
+                  { value: "discussed", label: "Most Discussed" },
                 ] as const
               ).map((opt) => {
                 const active = sort === opt.value;
@@ -360,7 +360,7 @@ export function PlazaClient({
 
           <div className="flex items-center gap-3 text-xs text-[#6f685c]">
             <span className="tabular-nums">
-              {loading ? "检索中…" : `共 ${total} 块砖`}
+              {loading ? "Searching…" : `${total} bricks`}
             </span>
             {hasFilters && (
               <button
@@ -368,7 +368,7 @@ export function PlazaClient({
                 onClick={clearAllFilters}
                 className="font-medium text-[#1e3a5f] hover:underline"
               >
-                清除筛选
+                Clear filters
               </button>
             )}
           </div>
@@ -377,7 +377,7 @@ export function PlazaClient({
         {/* Popular Tag Pills */}
         {popularTags.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-xs text-[#827b6f]">常用标签：</span>
+            <span className="mr-1 text-xs text-[#827b6f]">Popular tags:</span>
             {popularTags.map((t) => {
               const active = tag.toLowerCase() === t.tag.toLowerCase();
               return (
@@ -411,10 +411,10 @@ export function PlazaClient({
         {bricks.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[#d1c9ba] bg-white px-6 py-14 text-center">
             <p className="font-serif-editorial text-lg font-semibold text-[#1a1916]">
-              没有找到匹配的砖块
+              No matching bricks found
             </p>
             <p className="mt-2 text-sm text-[#6f685c]">
-              可以换个关键词、切换分类，或者由你来补上这块空缺。
+              Try a different keyword or wing, or contribute the missing brick yourself.
             </p>
             <div className="mt-5 flex items-center justify-center gap-3">
               {hasFilters && (
@@ -423,14 +423,14 @@ export function PlazaClient({
                   onClick={clearAllFilters}
                   className="rounded-lg border border-[#d1c9ba] bg-[#faf8f4] px-4 py-2 text-sm font-medium text-[#1a1916] hover:bg-[#f0ebe1]"
                 >
-                  查看全部砖块
+                  View All Bricks
                 </button>
               )}
               <Link
                 href="/new"
                 className="rounded-lg bg-[#1a1916] px-4 py-2 text-sm font-medium text-[#faf8f4] hover:bg-[#32302b]"
               >
-                发一块砖
+                Share a Brick
               </Link>
             </div>
           </div>

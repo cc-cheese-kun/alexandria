@@ -15,7 +15,7 @@ export async function GET(
 
     const { id } = await context.params;
     const result = await exportCollectionAsObsidianZip(id, member.id, getBaseUrl(req));
-    if (!result) return notFound("未找到该收藏分组");
+    if (!result) return notFound("Collection not found");
 
     return new NextResponse(new Uint8Array(result.buffer), {
       status: 200,

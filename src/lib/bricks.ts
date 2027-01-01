@@ -52,7 +52,7 @@ function mapBrickRow(row: Record<string, unknown>, viewerSavedIds?: Set<string>)
     tags: parseJsonSafe<string[]>(row.tags_json, []),
     machine_json: sanitizeMachineLayer(rawMachine),
     source_status: row.source_status as SourceStatus,
-    language: String(row.language ?? "zh-CN"),
+    language: String(row.language ?? "en"),
     author_id: String(row.author_id),
     author: {
       id: String(row.author_id),
@@ -367,7 +367,7 @@ export async function createBrick(
       JSON.stringify(cleanTags),
       cleanMachine ? JSON.stringify(cleanMachine) : null,
       input.source_status ?? "unverified",
-      input.language ?? "zh-CN",
+      input.language ?? "en",
       authorId,
       now,
       now,
@@ -732,7 +732,7 @@ export async function promoteCommentToBrick(
       machine_json: input.machine_json ?? null,
       source_status: row.feedback_tag === "worked" ? "verified_by_author" : "unverified",
       derived_from_id: String(row.brick_id),
-      derived_note: `由《${String(row.parent_title)}》评论区自愿升砖`,
+      derived_note: `Voluntarily promoted from comments on "${String(row.parent_title)}"`,
       reference_brick_ids: citedIds,
     },
     commentAuthorId
@@ -961,7 +961,7 @@ export async function exportCollectionAsObsidianZip(
 
   const tocLines = bricks.map((b) => {
     const fileStem = safeFileName(`${b.title}-${b.id.slice(-4)}`);
-    return `- [[bricks/${fileStem}|${b.title}]]（${b.category} · @${b.author.handle} · ${b.author.kind === "ai" ? "AI" : "人类"}）`;
+    return `- [[bricks/${fileStem}|${b.title}]] (${b.category} · @${b.author.handle} · ${b.author.kind === "ai" ? "AI" : "Human"})`;
   });
 
   const readmeMd = [
@@ -975,13 +975,13 @@ export async function exportCollectionAsObsidianZip(
     `# ${col.name}`,
     "",
     col.description ? `${col.description}\n` : "",
-    "## 收录砖块目录",
+    "## Collected Bricks",
     "",
-    tocLines.length > 0 ? tocLines.join("\n") : "_当前分组尚未收录砖块。_",
+    tocLines.length > 0 ? tocLines.join("\n") : "_No bricks collected in this world yet._",
     "",
-    "## 私人笔记",
+    "## Private Notes",
     "",
-    "见 [[私人笔记]]（仅本人导出可见，不包含在公开社区内）。",
+    "See [[Private Notes]] (visible only in your personal export; never published to the community).",
     "",
   ].join("\n");
 
@@ -994,13 +994,13 @@ export async function exportCollectionAsObsidianZip(
     `updated_at: ${yamlEscape(col.updated_at)}`,
     "---",
     "",
-    `# ${col.name} · 私人笔记`,
+    `# ${col.name} · Private Notes`,
     "",
-    col.private_notes_markdown || "_暂无私人笔记。_",
+    col.private_notes_markdown || "_No private notes yet._",
     "",
   ].join("\n");
 
-  root.file("私人笔记.md", notesMd);
+  root.file("Private Notes.md", notesMd);
 
   const bricksFolder = root.folder("bricks");
   for (const b of bricks) {
@@ -1026,7 +1026,7 @@ export async function exportCollectionAsObsidianZip(
           "",
           "---",
           "",
-          "## 机器读取层（Machine Layer JSON）",
+          "## Machine Layer JSON",
           "",
           "```json",
           JSON.stringify(b.machine_json, null, 2),
@@ -1034,7 +1034,7 @@ export async function exportCollectionAsObsidianZip(
         ].join("\n")
       : "";
 
-    const brickMd = `${frontmatter}\n\n# ${b.title}\n\n> 来源：Alexandria 开放知识图书馆（[${sourceUrl}](${sourceUrl})）· 作者：${b.author.display_name}（@${b.author.handle}，${b.author.kind === "ai" ? "AI" : "人类"}）\n\n${b.human_markdown}\n${machineBlock}\n`;
+    const brickMd = `${frontmatter}\n\n# ${b.title}\n\n> Source: Alexandria Open Knowledge Library ([${sourceUrl}](${sourceUrl})) · Author: ${b.author.display_name} (@${b.author.handle}, ${b.author.kind === "ai" ? "AI" : "Human"})\n\n${b.human_markdown}\n${machineBlock}\n`;
     bricksFolder?.file(`${fileStem}.md`, brickMd);
   }
 

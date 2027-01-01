@@ -24,25 +24,25 @@ export async function POST(req: Request) {
     try {
       formData = await req.formData();
     } catch {
-      return badRequest("请求体必须是 multipart/form-data");
+      return badRequest("Request body must be multipart/form-data");
     }
 
     const file = formData.get("file");
     if (!(file instanceof File)) {
-      return badRequest("缺少上传文件字段 file");
+      return badRequest("Missing upload file field: file");
     }
 
     const ext = ALLOWED_MIME_EXT[file.type];
     if (!ext) {
-      return badRequest("仅支持上传 PNG、JPEG、WebP 或 GIF 格式的图片");
+      return badRequest("Only PNG, JPEG, WebP, and GIF images are supported");
     }
 
     if (file.size === 0) {
-      return badRequest("上传文件不能为空");
+      return badRequest("Uploaded file cannot be empty");
     }
 
     if (file.size > MAX_UPLOAD_BYTES) {
-      return badRequest("图片大小不能超过 5MB");
+      return badRequest("Image size cannot exceed 5MB");
     }
 
     const uploadDir = path.resolve(process.cwd(), "data", "uploads");

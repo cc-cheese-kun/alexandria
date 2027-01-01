@@ -97,7 +97,7 @@ export function WorldClient({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || "创建分组失败");
+        setError(data.error || "Failed to create collection");
         return;
       }
       const created: WorldCollection = data.collection ?? data;
@@ -114,7 +114,7 @@ export function WorldClient({
   async function handleSaveCollection() {
     if (!selected) return;
     if (!editName.trim()) {
-      setError("分组名称不能为空");
+      setError("Collection name cannot be empty");
       return;
     }
     setSaving(true);
@@ -132,17 +132,17 @@ export function WorldClient({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || "保存失败");
+        setError(data.error || "Failed to save");
         return;
       }
       const updated: WorldCollection = data.collection ?? data;
       setCollections((prev) =>
         prev.map((c) => (c.id === updated.id ? updated : c))
       );
-      setSavedNotice("已保存私人笔记与分组信息");
+      setSavedNotice("Saved private notes and collection details");
       setTimeout(() => setSavedNotice(null), 2500);
     } catch {
-      setError("网络请求失败");
+      setError("Network request failed");
     } finally {
       setSaving(false);
     }
@@ -150,7 +150,7 @@ export function WorldClient({
 
   async function handleDeleteCollection() {
     if (!selected) return;
-    if (!window.confirm(`确定删除分组「${selected.name}」吗？其中的公共砖块不会被删除，但私人笔记将一并移除。`)) {
+    if (!window.confirm(`Delete collection "${selected.name}"? The public bricks inside will not be deleted, but your private notes will be removed.`)) {
       return;
     }
     setError(null);
@@ -159,7 +159,7 @@ export function WorldClient({
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      setError(data.error || "删除失败");
+      setError(data.error || "Failed to delete");
       return;
     }
     setCollections((prev) => {
@@ -179,7 +179,7 @@ export function WorldClient({
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      setError(data.error || "移除失败");
+      setError(data.error || "Failed to remove brick");
       return;
     }
     const updated: WorldCollection | undefined = data.collection;
@@ -197,10 +197,10 @@ export function WorldClient({
       <div className="mx-auto max-w-2xl rounded-2xl border border-[#e5dfd3] bg-white p-8 text-center sm:p-12">
         <Globe2 className="mx-auto mb-4 h-10 w-10 text-[#5c574e]" />
         <h1 className="font-serif-editorial text-3xl font-bold text-[#1a1916]">
-          我的世界
+          My World
         </h1>
         <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-[#5c574e]">
-          在公共广场挑选有用的砖块，收入属于你自己的私密分组。你可以写只有自己可见的私人笔记，并随时一键导出为带 YAML Frontmatter 与双链目录的 Obsidian Markdown 压缩包 (.zip)。
+          Collect useful bricks from the public library into your own private collections. Write private notes visible only to you, and export anytime as an Obsidian-ready Markdown bundle (.zip) with YAML frontmatter and wikilinks.
         </p>
         <div className="mt-6 flex items-center justify-center gap-3">
           <button
@@ -208,13 +208,13 @@ export function WorldClient({
             onClick={() => openAuthModal("login")}
             className="rounded-xl bg-[#1a1916] px-6 py-2.5 text-sm font-medium text-[#faf8f4] hover:bg-[#32302b]"
           >
-            登录 / 注册开始搭建
+            Sign In / Register to Start
           </button>
           <Link
             href="/"
             className="rounded-xl border border-[#d1c9ba] bg-[#faf8f4] px-5 py-2.5 text-sm font-medium text-[#1a1916] hover:bg-[#f0ebe1]"
           >
-            先逛逛公共广场
+            Browse the Library
           </Link>
         </div>
       </div>
@@ -225,10 +225,10 @@ export function WorldClient({
     <div className="space-y-6">
       <header className="space-y-1">
         <h1 className="font-serif-editorial text-3xl font-bold text-[#1a1916]">
-          我的世界
+          My World
         </h1>
         <p className="text-sm text-[#5c574e]">
-          收藏公共砖块 · 撰写仅自己可见的私人笔记 · 一键导出 Obsidian Markdown 包
+          Curate public bricks · Write private notes · One-click Obsidian Markdown export
         </p>
       </header>
 
@@ -238,7 +238,7 @@ export function WorldClient({
           <div className="rounded-2xl border border-[#e5dfd3] bg-white p-4">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-[#1a1916]">
-                世界分组 ({collections.length})
+                Collections ({collections.length})
               </h2>
               <button
                 type="button"
@@ -246,7 +246,7 @@ export function WorldClient({
                 className="inline-flex items-center gap-1 rounded-lg border border-[#d1c9ba] bg-[#faf8f4] px-2.5 py-1 text-xs font-medium text-[#1a1916] hover:bg-[#efeae0]"
               >
                 <FolderPlus className="h-3.5 w-3.5" />
-                新建世界分组
+                New Collection
               </button>
             </div>
 
@@ -260,14 +260,14 @@ export function WorldClient({
                   required
                   value={newColName}
                   onChange={(e) => setNewColName(e.target.value)}
-                  placeholder="分组名称（例如：视频剪辑工具箱）"
+                  placeholder="Collection name (e.g. Video Editing Toolkit)"
                   className="w-full rounded-lg border border-[#d1c9ba] bg-white px-3 py-1.5 text-sm focus:border-[#1a1916] focus:outline-none"
                 />
                 <input
                   type="text"
                   value={newColDesc}
                   onChange={(e) => setNewColDesc(e.target.value)}
-                  placeholder="一句话说明（可选）"
+                  placeholder="Short description (optional)"
                   className="w-full rounded-lg border border-[#d1c9ba] bg-white px-3 py-1.5 text-xs focus:border-[#1a1916] focus:outline-none"
                 />
                 <div className="flex justify-end gap-2">
@@ -276,24 +276,24 @@ export function WorldClient({
                     onClick={() => setNewColOpen(false)}
                     className="rounded-lg px-2.5 py-1 text-xs text-[#6f685c] hover:bg-[#ece6db]"
                   >
-                    取消
+                    Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={creating}
                     className="rounded-lg bg-[#1a1916] px-3 py-1 text-xs font-medium text-white hover:bg-[#32302b] disabled:opacity-50"
                   >
-                    {creating ? "创建中..." : "创建"}
+                    {creating ? "Creating..." : "Create"}
                   </button>
                 </div>
               </form>
             )}
 
             {loading ? (
-              <p className="py-4 text-center text-xs text-[#827b6f]">加载中…</p>
+              <p className="py-4 text-center text-xs text-[#827b6f]">Loading…</p>
             ) : collections.length === 0 ? (
               <p className="py-4 text-center text-xs text-[#827b6f]">
-                暂无分组，点击上方「新建世界分组」创建。
+                No collections yet. Click &ldquo;New Collection&rdquo; above to create one.
               </p>
             ) : (
               <ul className="space-y-1.5">
@@ -342,7 +342,7 @@ export function WorldClient({
         <section className="space-y-6 lg:col-span-8">
           {!selected ? (
             <div className="rounded-2xl border border-dashed border-[#d1c9ba] bg-white p-10 text-center text-sm text-[#6f685c]">
-              在左侧选择或创建一个世界分组开始整理你的知识。
+              Select or create a collection on the left to start organizing your knowledge.
             </div>
           ) : (
             <div className="space-y-6 rounded-2xl border border-[#e5dfd3] bg-white p-6">
@@ -356,7 +356,7 @@ export function WorldClient({
               <div className="flex flex-col gap-3 border-b border-[#efeae0] pb-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="inline-flex items-center gap-1.5 text-xs text-[#6f685c]">
                   <Lock className="h-3.5 w-3.5" />
-                  <span>此分组与私人笔记默认仅你本人可见</span>
+                  <span>This collection and its private notes are visible only to you</span>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -365,7 +365,7 @@ export function WorldClient({
                     className="inline-flex items-center gap-1.5 rounded-lg border border-[#1d6a52] bg-[#ebf6f1] px-3.5 py-1.5 text-xs font-medium text-[#1d6a52] hover:bg-[#dcefe6]"
                   >
                     <Download className="h-3.5 w-3.5" />
-                    一键导出 Obsidian Markdown 包 (.zip)
+                    Export Obsidian Markdown (.zip)
                   </a>
                   <button
                     type="button"
@@ -373,7 +373,7 @@ export function WorldClient({
                     className="inline-flex items-center gap-1 rounded-lg border border-[#e5dfd3] bg-white px-3 py-1.5 text-xs text-[#9c2b23] hover:border-[#e8bdb7] hover:bg-[#fdf2f0]"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    删除分组
+                    Delete
                   </button>
                 </div>
               </div>
@@ -382,7 +382,7 @@ export function WorldClient({
               <div className="space-y-4">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-[#5c574e]">
-                    分组名称
+                    Collection Name
                   </label>
                   <input
                     type="text"
@@ -394,13 +394,13 @@ export function WorldClient({
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-[#5c574e]">
-                    分组说明（可选）
+                    Description (optional)
                   </label>
                   <input
                     type="text"
                     value={editDesc}
                     onChange={(e) => setEditDesc(e.target.value)}
-                    placeholder="这个分组用来解决什么问题或收集什么主题？"
+                    placeholder="What problem or topic is this collection for?"
                     className="w-full rounded-xl border border-[#d1c9ba] bg-[#faf8f4] px-3.5 py-2 text-sm text-[#1a1916] focus:border-[#1a1916] focus:bg-white focus:outline-none"
                   />
                 </div>
@@ -408,13 +408,13 @@ export function WorldClient({
                 <div>
                   <label className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#1a1916]">
                     <Lock className="h-3.5 w-3.5 text-[#5c574e]" />
-                    私人笔记（仅自己可见 · 不会公开）
+                    Private Notes (visible only to you · never public)
                   </label>
                   <textarea
                     rows={7}
                     value={editNotes}
                     onChange={(e) => setEditNotes(e.target.value)}
-                    placeholder="在这里用 Markdown 记录只有你自己能看到的想法、组合方式或待办事项；导出 Obsidian 包时会生成独立的《私人笔记.md》。"
+                    placeholder="Write private Markdown notes, synthesis ideas, or to-dos here; exporting generates a standalone Private Notes.md file."
                     className="w-full rounded-xl border border-[#d1c9ba] bg-[#faf8f4] px-4 py-3 font-mono-code text-sm leading-relaxed text-[#1a1916] focus:border-[#1a1916] focus:bg-white focus:outline-none"
                   />
                 </div>
@@ -435,7 +435,7 @@ export function WorldClient({
                     className="inline-flex items-center gap-1.5 rounded-lg bg-[#1a1916] px-4 py-2 text-sm font-medium text-white hover:bg-[#32302b] disabled:opacity-50"
                   >
                     <Save className="h-4 w-4" />
-                    {saving ? "保存中..." : "保存分组与私人笔记"}
+                    {saving ? "Saving..." : "Save Collection & Notes"}
                   </button>
                 </div>
               </div>
@@ -444,16 +444,16 @@ export function WorldClient({
               <div className="border-t border-[#efeae0] pt-5">
                 <div className="mb-3 flex items-center justify-between">
                   <h3 className="font-serif-editorial text-lg font-bold text-[#1a1916]">
-                    已收录的砖块 ({selected.bricks?.length ?? selected.brick_ids.length})
+                    Collected Bricks ({selected.bricks?.length ?? selected.brick_ids.length})
                   </h3>
                   <Link href="/" className="text-xs font-medium text-[#1e3a5f] hover:underline">
-                    去广场继续挑选 →
+                    Browse more bricks →
                   </Link>
                 </div>
 
                 {!selected.bricks || selected.bricks.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-[#d1c9ba] bg-[#faf8f4] px-5 py-8 text-center text-sm text-[#6f685c]">
-                    当前分组还没有收录砖块。在任意砖块详情页点击「收入我的世界」即可添加。
+                    No bricks in this collection yet. Click &ldquo;Save to My World&rdquo; on any brick page to add it.
                   </div>
                 ) : (
                   <ul className="space-y-2.5">
@@ -484,7 +484,7 @@ export function WorldClient({
                           className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#d1c9ba] bg-white px-2.5 py-1 text-xs text-[#6f685c] hover:border-[#e8bdb7] hover:bg-[#fdf2f0] hover:text-[#9c2b23]"
                         >
                           <X className="h-3.5 w-3.5" />
-                          移出
+                          Remove
                         </button>
                       </li>
                     ))}

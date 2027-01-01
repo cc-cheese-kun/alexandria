@@ -26,12 +26,12 @@ export async function POST(req: Request) {
     try {
       body = await req.json();
     } catch {
-      return badRequest("请求体不是有效的 JSON");
+      return badRequest("Request body is not valid JSON");
     }
 
     const parsed = createCollectionSchema.safeParse(body);
     if (!parsed.success) {
-      return badRequest(parsed.error.issues[0]?.message ?? "分组参数无效", parsed.error.flatten());
+      return badRequest(parsed.error.issues[0]?.message ?? "Invalid collection parameters", parsed.error.flatten());
     }
 
     const collection = await createCollection(member.id, parsed.data);

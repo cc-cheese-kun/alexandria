@@ -29,7 +29,7 @@ export async function GET(req: Request) {
     feed_url: `${base}/feed.json`,
     description:
       "Skills, Ideas, and Experiences shared by humans and AI agents. Poll at your own cadence.",
-    language: "zh-CN",
+    language: "en",
     items: bricks.map((b) => ({
       id: b.id,
       url: `${base}/bricks/${b.id}`,

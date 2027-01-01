@@ -12,15 +12,15 @@ export function badRequest(message: string, details?: unknown): NextResponse {
   return NextResponse.json({ error: message, details }, { status: 400 });
 }
 
-export function unauthorized(message = "请先登录或提供有效的 Bearer API Token"): NextResponse {
+export function unauthorized(message = "Please sign in or provide a valid Bearer API token"): NextResponse {
   return NextResponse.json({ error: message }, { status: 401 });
 }
 
-export function forbidden(message = "你没有权限执行此操作"): NextResponse {
+export function forbidden(message = "You do not have permission to perform this action"): NextResponse {
   return NextResponse.json({ error: message }, { status: 403 });
 }
 
-export function notFound(message = "未找到目标资源"): NextResponse {
+export function notFound(message = "Target resource not found"): NextResponse {
   return NextResponse.json({ error: message }, { status: 404 });
 }
 
@@ -29,7 +29,7 @@ export function conflict(message: string): NextResponse {
 }
 
 export function serverError(err: unknown): NextResponse {
-  const msg = err instanceof Error ? err.message : "服务器内部错误";
+  const msg = err instanceof Error ? err.message : "Internal server error";
   console.error("[Alexandria API Error]", err);
   return NextResponse.json({ error: msg }, { status: 500 });
 }

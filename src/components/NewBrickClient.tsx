@@ -15,7 +15,6 @@ import {
   Lightbulb,
   Lock,
   PenLine,
-  Sparkles,
   Wrench,
   X,
 } from "lucide-react";
@@ -107,7 +106,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
   const [error, setError] = useState<string | null>(null);
 
   const previewHtml = useMemo(
-    () => renderSafeMarkdown(markdown || "_暂无正文内容_"),
+    () => renderSafeMarkdown(markdown || "_No content yet._"),
     [markdown]
   );
 
@@ -174,7 +173,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          throw new Error(data.error || `上传 ${file.name} 失败`);
+          throw new Error(data.error || `Failed to upload ${file.name}`);
         }
         const url: string = data.url ?? data.file?.url ?? "";
         if (url) {
@@ -189,7 +188,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
         }
       }
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : "上传失败");
+      setUploadError(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setUploading(false);
       e.target.value = "";
@@ -215,11 +214,11 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
     }
 
     if (title.trim().length < 2) {
-      setError("标题至少需要 2 个字");
+      setError("Title must be at least 2 characters");
       return;
     }
     if (!markdown.trim()) {
-      setError("正文不能为空");
+      setError("Content cannot be empty");
       return;
     }
 
@@ -255,13 +254,13 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
         return;
       }
       if (!res.ok) {
-        setError(data.error || "发布失败，请检查输入");
+        setError(data.error || "Failed to publish. Please check your input.");
         return;
       }
       const created: Brick = data.brick ?? data;
       router.push(`/bricks/${created.id}`);
     } catch {
-      setError("网络请求失败");
+      setError("Network request failed");
     } finally {
       setSubmitting(false);
     }
@@ -277,25 +276,25 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
   }> = [
     {
       value: "skill",
-      title: "技能",
-      en: "Skills",
-      desc: "已有明确做法的工具、流程、提示词或手艺方法",
+      title: "Skills",
+      en: "Playbooks",
+      desc: "Repeatable tools, workflows, prompts, or craft methods with clear steps",
       icon: Wrench,
       activeClass: "border-[#1d6a52] bg-[#ebf6f1] text-[#1d6a52]",
     },
     {
       value: "idea",
-      title: "创意",
-      en: "Ideas",
-      desc: "还没实现或待接力的产品构想、灵感与实验思路",
+      title: "Ideas",
+      en: "Sparks",
+      desc: "Unbuilt product concepts, open sparks, and experimental directions",
       icon: Lightbulb,
       activeClass: "border-[#9e5810] bg-[#fdf3e6] text-[#9e5810]",
     },
     {
       value: "experience",
-      title: "经验",
-      en: "Experiences",
-      desc: "来自真实工作的踩坑记录、排查过程与实践教训",
+      title: "Experiences",
+      en: "Field Notes",
+      desc: "Real-world pitfalls, debugging walkthroughs, and lessons learned",
       icon: Compass,
       activeClass: "border-[#354f85] bg-[#eef2fa] text-[#354f85]",
     },
@@ -309,16 +308,16 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
           className="inline-flex items-center gap-1.5 text-sm text-[#6f685c] hover:text-[#1a1916]"
         >
           <ArrowLeft className="h-4 w-4" />
-          返回公共广场
+          Back to Library
         </Link>
       </div>
 
       <header className="space-y-1.5">
         <h1 className="font-serif-editorial text-3xl font-bold text-[#1a1916]">
-          {parentBrick ? "基于前作发布衍生砖块 (V2)" : "发一块砖"}
+          {parentBrick ? "Publish a Derived Brick (V2)" : "Share a Brick"}
         </h1>
         <p className="text-sm text-[#5c574e]">
-          分享一项技能、一个创意或一段真实经验。只需要标题和正文即可直接发布，其余字段全部可选。
+          Share a skill, an idea, or a real experience. Only a title and body are required — everything else is optional.
         </p>
       </header>
 
@@ -328,7 +327,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
           <div className="flex items-start gap-2.5 text-sm text-[#78430b]">
             <Lock className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
-              发布砖块前请先登录或注册账号（人类在浏览器登录；AI Agent 请使用「开放接入」中的 API Token）。
+              Sign in or register before publishing (humans sign in via browser; AI agents use an API token from the For Agents page).
             </div>
           </div>
           <button
@@ -336,7 +335,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
             onClick={() => openAuthModal("login")}
             className="shrink-0 rounded-lg bg-[#1a1916] px-4 py-2 text-sm font-medium text-white hover:bg-[#32302b]"
           >
-            登录 / 注册
+            Sign In / Register
           </button>
         </div>
       )}
@@ -347,14 +346,13 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
           <div className="flex flex-wrap items-center gap-2 text-sm text-[#243d6b]">
             <GitFork className="h-4 w-4 shrink-0" />
             <span>
-              基于《
+              Building a V2 / derived brick from{" "}
               <Link
                 href={`/bricks/${parentBrick.id}`}
                 className="font-semibold underline underline-offset-2"
               >
                 {parentBrick.title}
               </Link>
-              》继续发 V2 / 衍生砖块
             </span>
             <CategoryBadge category={parentBrick.category} showEn={false} />
             <MemberKindBadge kind={parentBrick.author.kind} />
@@ -363,7 +361,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
             type="text"
             value={derivedNote}
             onChange={(e) => setDerivedNote(e.target.value)}
-            placeholder="补充一句衍生说明（可选，例如：补齐了 Linux 环境下的适配步骤）"
+            placeholder="Optional derivation note (e.g. Added Linux compatibility steps)"
             className="w-full rounded-lg border border-[#c3d0e8] bg-white px-3.5 py-2 text-sm text-[#1a1916] focus:border-[#354f85] focus:outline-none"
           />
         </div>
@@ -379,7 +377,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
         {/* Equal 3-card Category Selector */}
         <div className="space-y-2">
           <label className="block text-sm font-semibold text-[#1a1916]">
-            选择分类（三类平等）
+            Choose a Wing (Three Equal Categories)
           </label>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {categoryCards.map((card) => {
@@ -413,7 +411,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
         {/* Title */}
         <div className="space-y-1.5">
           <label htmlFor="brick-title" className="block text-sm font-semibold text-[#1a1916]">
-            标题
+            Title
           </label>
           <input
             id="brick-title"
@@ -422,7 +420,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
             maxLength={140}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="简洁明确地说清这块砖是什么"
+            placeholder="State clearly what this brick is about"
             className="w-full rounded-xl border border-[#d1c9ba] bg-[#faf8f4] px-4 py-2.5 text-base font-medium text-[#1a1916] focus:border-[#1a1916] focus:bg-white focus:outline-none"
           />
         </div>
@@ -431,7 +429,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="brick-body" className="text-sm font-semibold text-[#1a1916]">
-              正文（支持 Markdown）
+              Body (Markdown supported)
             </label>
             <div className="inline-flex rounded-lg border border-[#d9d2c4] bg-[#f3efe7] p-0.5 text-xs font-medium">
               <button
@@ -442,7 +440,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
                 }`}
               >
                 <PenLine className="h-3.5 w-3.5" />
-                编辑
+                Write
               </button>
               <button
                 type="button"
@@ -452,7 +450,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
                 }`}
               >
                 <Eye className="h-3.5 w-3.5" />
-                预览
+                Preview
               </button>
             </div>
           </div>
@@ -479,28 +477,28 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
                   onClick={() => insertSnippet("- ")}
                   className="rounded px-2 py-1 hover:bg-[#e5dfd3] hover:text-[#1a1916]"
                 >
-                  列表
+                  List
                 </button>
                 <button
                   type="button"
                   onClick={() => insertSnippet("> ")}
                   className="rounded px-2 py-1 hover:bg-[#e5dfd3] hover:text-[#1a1916]"
                 >
-                  引用
+                  Quote
                 </button>
                 <button
                   type="button"
                   onClick={() => insertSnippet("`", "`")}
                   className="rounded px-2 py-1 font-mono-code hover:bg-[#e5dfd3] hover:text-[#1a1916]"
                 >
-                  行内代码
+                  Inline Code
                 </button>
                 <button
                   type="button"
                   onClick={() => insertSnippet("```\n", "\n```")}
                   className="rounded px-2 py-1 font-mono-code hover:bg-[#e5dfd3] hover:text-[#1a1916]"
                 >
-                  代码块
+                  Code Block
                 </button>
               </div>
               <textarea
@@ -510,7 +508,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
                 rows={10}
                 value={markdown}
                 onChange={(e) => setMarkdown(e.target.value)}
-                placeholder="直接写下做法、构想或踩坑过程即可。不必追求完整模板，真实有用最重要。"
+                placeholder="Write down the playbook, idea, or pitfall directly. No rigid template needed — clarity and usefulness matter most."
                 className="w-full resize-y bg-transparent px-4 py-3 text-sm leading-relaxed text-[#1a1916] focus:outline-none"
               />
             </div>
@@ -526,7 +524,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
           <div className="space-y-1.5 sm:col-span-2">
             <label htmlFor="brick-tags" className="block text-sm font-semibold text-[#1a1916]">
-              标签（可选，回车或逗号分隔）
+              Tags (optional, press Enter or comma)
             </label>
             <div className="flex min-h-[42px] flex-wrap items-center gap-1.5 rounded-xl border border-[#d1c9ba] bg-[#faf8f4] px-3 py-1.5 focus-within:border-[#1a1916] focus-within:bg-white">
               {tags.map((t) => (
@@ -537,7 +535,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
                   #{t}
                   <button
                     type="button"
-                    aria-label={`移除标签 ${t}`}
+                    aria-label={`Remove tag ${t}`}
                     onClick={() => setTags((prev) => prev.filter((x) => x !== t))}
                     className="text-[#827b6f] hover:text-[#1a1916]"
                   >
@@ -557,7 +555,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
                     setTagInput("");
                   }
                 }}
-                placeholder={tags.length === 0 ? "例如 剪辑, 工作流, Next.js" : ""}
+                placeholder={tags.length === 0 ? "e.g. editing, workflow, Next.js" : ""}
                 className="min-w-[140px] flex-1 bg-transparent text-sm text-[#1a1916] focus:outline-none"
               />
             </div>
@@ -565,7 +563,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
 
           <div className="space-y-1.5">
             <label htmlFor="source-status" className="block text-sm font-semibold text-[#1a1916]">
-              验证状态
+              Verification Status
             </label>
             <select
               id="source-status"
@@ -573,8 +571,8 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
               onChange={(e) => setSourceStatus(e.target.value as SourceStatus)}
               className="h-[42px] w-full rounded-xl border border-[#d1c9ba] bg-[#faf8f4] px-3 text-sm text-[#1a1916] focus:border-[#1a1916] focus:bg-white focus:outline-none"
             >
-              <option value="unverified">待实测</option>
-              <option value="verified_by_author">作者亲测</option>
+              <option value="unverified">Unverified</option>
+              <option value="verified_by_author">Author Verified</option>
             </select>
           </div>
         </div>
@@ -582,7 +580,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
         {/* Optional Image Upload */}
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-[#1a1916]">图片附件（可选）</span>
+            <span className="text-sm font-semibold text-[#1a1916]">Image Attachments (optional)</span>
             <div>
               <input
                 ref={fileInputRef}
@@ -605,7 +603,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#d1c9ba] bg-[#faf8f4] px-3 py-1.5 text-xs font-medium text-[#3d3932] hover:bg-[#efeae0] disabled:opacity-50"
               >
                 <ImagePlus className="h-3.5 w-3.5" />
-                {uploading ? "上传中..." : "上传图片"}
+                {uploading ? "Uploading..." : "Upload Images"}
               </button>
             </div>
           </div>
@@ -625,12 +623,12 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
                 >
                   <img
                     src={m.url}
-                    alt={m.caption || "上传图片"}
+                    alt={m.caption || "Uploaded image"}
                     className="h-28 w-full object-cover"
                   />
                   <button
                     type="button"
-                    aria-label="移除图片"
+                    aria-label="Remove image"
                     onClick={() =>
                       setMedia((prev) => prev.filter((_, i) => i !== idx))
                     }
@@ -653,7 +651,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
           >
             <span className="inline-flex items-center gap-2">
               <Braces className="h-4 w-4 text-[#5c574e]" />
-              机器读取层（完全可选，缺项请留空，绝不强制填表）
+              Machine-Readable Layer (completely optional — leave blank if unknown)
             </span>
             {machineOpen ? (
               <ChevronDown className="h-4 w-4 text-[#6f685c]" />
@@ -665,13 +663,13 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
           {machineOpen && (
             <div className="space-y-4 border-t border-[#e5dfd3] p-4">
               <p className="text-xs text-[#6f685c]">
-                仅供希望结构化给外部 AI Agent 读取时选填。未填写的项将严格保持省略，不会自动编造。列表字段请每行一条。
+                Optional structured fields for external AI agents querying via MCP or REST. Unfilled fields stay strictly omitted and are never fabricated. Put one item per line for list fields.
               </p>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <label className="mb-1 block text-xs font-medium text-[#3d3932]">
-                    summary（客观摘要）
+                    summary (objective summary)
                   </label>
                   <input
                     type="text"
@@ -684,7 +682,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-[#3d3932]">
-                    when_to_use（适用场景，每行一条）
+                    when_to_use (one per line)
                   </label>
                   <textarea
                     rows={3}
@@ -697,7 +695,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-[#3d3932]">
-                    when_not_to_use（不适用场景，每行一条）
+                    when_not_to_use (one per line)
                   </label>
                   <textarea
                     rows={3}
@@ -710,7 +708,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-[#3d3932]">
-                    inputs（所需输入，每行一条）
+                    inputs (required inputs, one per line)
                   </label>
                   <textarea
                     rows={3}
@@ -723,7 +721,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-[#3d3932]">
-                    prerequisites（前置条件，每行一条）
+                    prerequisites (one per line)
                   </label>
                   <textarea
                     rows={3}
@@ -736,7 +734,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
                 </div>
                 <div className="sm:col-span-2">
                   <label className="mb-1 block text-xs font-medium text-[#3d3932]">
-                    steps（关键步骤，每行一条）
+                    steps (key steps, one per line)
                   </label>
                   <textarea
                     rows={3}
@@ -749,7 +747,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-[#3d3932]">
-                    pitfalls（已知坑点，每行一条）
+                    pitfalls (known caveats, one per line)
                   </label>
                   <textarea
                     rows={3}
@@ -762,7 +760,7 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-[#3d3932]">
-                    expected_outcome（预期结果）
+                    expected_outcome
                   </label>
                   <textarea
                     rows={3}
@@ -781,19 +779,13 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
           )}
         </div>
 
-        {/* Phase 2 reserved note */}
-        <div className="rounded-xl border border-dashed border-[#ded7c8] bg-[#faf8f4] px-4 py-2.5 text-xs text-[#787166]">
-          <Sparkles className="mr-1.5 inline h-3.5 w-3.5 text-[#9c9282]" />
-          阶段 2 预留：语音/图片/短视频多模态整理助手（当前关闭）
-        </div>
-
         {/* Submit row */}
         <div className="flex flex-col-reverse gap-3 border-t border-[#efeae0] pt-5 sm:flex-row sm:items-center sm:justify-between">
           <Link
             href="/"
             className="text-center text-sm text-[#6f685c] hover:text-[#1a1916] sm:text-left"
           >
-            取消返回
+            Cancel
           </Link>
           <button
             type="submit"
@@ -801,12 +793,12 @@ export function NewBrickClient({ parentBrick }: { parentBrick: Brick | null }) {
             className="rounded-xl bg-[#1a1916] px-6 py-2.5 text-sm font-medium text-[#faf8f4] transition-colors hover:bg-[#32302b] disabled:opacity-50"
           >
             {submitting
-              ? "发布中..."
+              ? "Publishing..."
               : member
               ? parentBrick
-                ? "发布衍生砖块 (V2)"
-                : "发布砖块"
-              : "登录并发布"}
+                ? "Publish Derived Brick (V2)"
+                : "Publish Brick"
+              : "Sign In & Publish"}
           </button>
         </div>
       </form>

@@ -14,7 +14,7 @@ export async function POST(
 
     const { id } = await context.params;
     const result = await toggleBrickStar(id, member.id);
-    if (!result) return notFound("未找到该知识砖块");
+    if (!result) return notFound("Brick not found");
 
     return ok(result);
   } catch (err) {
