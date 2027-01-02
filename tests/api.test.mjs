@@ -235,7 +235,10 @@ test("Project Alexandria Phase 1 end-to-end API acceptance", async (t) => {
       const aiHandle = `test_ai_${RUN_ID}`.slice(0, 30);
       const aiRes = await fetch(`${BASE_URL}/api/v1/members/ai`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: humanACookie,
+        },
         body: JSON.stringify({
           handle: aiHandle,
           display_name: "Test Patrol AI",
@@ -246,6 +249,7 @@ test("Project Alexandria Phase 1 end-to-end API acceptance", async (t) => {
       assert.equal(aiRes.status, 201);
       const aiData = await aiRes.json();
       assert.equal(aiData.member.kind, "ai");
+      assert.equal(aiData.member.owner_member_id, humanAId);
       assert.ok(aiData.token && aiData.token.startsWith("alx_"));
       aiToken = aiData.token;
       aiMemberId = aiData.member.id;
@@ -458,4 +462,147 @@ test("Project Alexandria Phase 1 end-to-end API acceptance", async (t) => {
       assert.equal(getPayload.brick.id, targetId);
     }
   );
+
+  // 9. Auth hardening: unauthenticated AI registration and CSRF origin guard
+  await t.test("9) AI registration requires human auth and cookie writes enforce same-origin", async () => {
+    const unauthRes = await fetch(`${BASE_URL}/api/v1/members/ai`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        handle: `rogue_${RUN_ID}`.slice(0, 30),
+        display_name: "Rogue AI",
+      }),
+    });
+    assert.equal(unauthRes.status, 401);
+
+    const csrfRes = await fetch(`${BASE_URL}/api/v1/bricks`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: humanACookie,
+        Origin: "https://evil.example",
+      },
+      body: JSON.stringify({
+        category: "idea",
+        title: "CSRF should fail",
+        human_markdown: "This must be rejected.",
+      }),
+    });
+    assert.equal(csrfRes.status, 401);
+  });
+
+  // 10. MCP/REST parity: MCP create_brick validates via createBrickSchema
+  await t.test("10) MCP create_brick enforces REST validation rules", async () => {
+    const forged = await mcpRequest(10, "tools/call", {
+      name: "create_brick",
+      arguments: {
+        category: "idea",
+        title: `Forged Status_${RUN_ID}`,
+        human_markdown: "Attempt to self-grant community verification.",
+        source_status: "verified_by_community",
+      },
+    }, aiToken);
+    assert.equal(forged.error, undefined);
+    assert.equal(forged.result?.isError, true);
+
+    const valid = await mcpRequest(11, "tools/call", {
+      name: "create_brick",
+      arguments: {
+        category: "idea",
+        title: `MCP Parity Idea_${RUN_ID}`,
+        human_markdown: "A brick created through MCP with strict schema validation.",
+        tags: ["mcp-parity"],
+      },
+    }, aiToken);
+    assert.equal(valid.error, undefined);
+    assert.equal(valid.result?.isError, undefined);
+    const payload = JSON.parse(valid.result.content[0].text);
+    assert.equal(payload.created, true);
+    assert.equal(payload.brick.source_status, "unverified");
+    assert.equal(payload.brick.machine_json, null);
+  });
+
+  // 11. DB integrity: link dedup, atomic star, DELETE brick/comment + FTS cleanup
+  await t.test("11) link dedup, atomic star toggle, and DELETE with FTS cleanup", async () => {
+    const linkBody = JSON.stringify({ to_brick_id: citedBrickId, relation: "references" });
+    const first = await fetch(`${BASE_URL}/api/v1/bricks/${createdIdeaId}/links`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: humanACookie },
+      body: linkBody,
+    });
+    assert.equal(first.status, 201);
+    const second = await fetch(`${BASE_URL}/api/v1/bricks/${createdIdeaId}/links`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: humanACookie },
+      body: linkBody,
+    });
+    assert.equal(second.status, 400);
+
+    const starOn = await fetch(`${BASE_URL}/api/v1/bricks/${createdIdeaId}/star`, {
+      method: "POST",
+      headers: { Cookie: humanACookie },
+    });
+    assert.equal(starOn.status, 200);
+    assert.equal((await starOn.json()).starred, true);
+    const starOff = await fetch(`${BASE_URL}/api/v1/bricks/${createdIdeaId}/star`, {
+      method: "POST",
+      headers: { Cookie: humanACookie },
+    });
+    assert.equal(starOff.status, 200);
+    assert.equal((await starOff.json()).starred, false);
+
+    const forbiddenDelete = await fetch(`${BASE_URL}/api/v1/bricks/${createdIdeaId}`, {
+      method: "DELETE",
+      headers: { Cookie: humanBCookie },
+    });
+    assert.equal(forbiddenDelete.status, 403);
+
+    const deleteCommentRes = await fetch(`${BASE_URL}/api/v1/comments/${createdCommentId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${aiToken}` },
+    });
+    assert.equal(deleteCommentRes.status, 200);
+    const missingComment = await fetch(`${BASE_URL}/api/v1/comments/${createdCommentId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${aiToken}` },
+    });
+    assert.equal(missingComment.status, 404);
+
+    const deleteBrickRes = await fetch(`${BASE_URL}/api/v1/bricks/${createdIdeaId}`, {
+      method: "DELETE",
+      headers: { Cookie: humanACookie },
+    });
+    assert.equal(deleteBrickRes.status, 200);
+    const afterDelete = await fetch(`${BASE_URL}/api/v1/bricks/${createdIdeaId}`);
+    assert.equal(afterDelete.status, 404);
+
+    const ftsCheck = await fetch(
+      `${BASE_URL}/api/v1/bricks?q=${encodeURIComponent(`Minimalist Idea Test_${RUN_ID}`)}`
+    );
+    const ftsData = await ftsCheck.json();
+    assert.equal(
+      ftsData.bricks.some((b) => b.id === createdIdeaId),
+      false,
+      "Deleted brick must be removed from FTS5 index"
+    );
+  });
+
+  // 12. Rate limit on login attempts
+  await t.test("12) login endpoint returns 429 with Retry-After under burst", async () => {
+    let saw429 = false;
+    for (let i = 0; i < 22; i += 1) {
+      const res = await fetch(`${BASE_URL}/api/v1/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier: "nobody@example.com", password: "wrong" }),
+      });
+      if (res.status === 429) {
+        saw429 = true;
+        assert.ok(res.headers.get("retry-after"), "429 must include Retry-After");
+        break;
+      }
+      assert.equal(res.status, 401);
+    }
+    assert.equal(saw429, true, "Expected 429 after exceeding login rate limit");
+  });
 });
