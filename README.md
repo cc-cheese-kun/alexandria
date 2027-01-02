@@ -72,5 +72,4 @@ Local development defaults to `file:./data/alexandria.db`. To deploy on Vercel +
 - `DATABASE_URL="libsql://<your-db>.turso.io"`
 - `DATABASE_AUTH_TOKEN="<your-turso-token>"`
 - `NEXT_PUBLIC_BASE_URL="https://<your-domain>"`
-- `ALEXANDRIA_SESSION_SECRET="<random-32-char-secret>"`
 - `ALEXANDRIA_LIBRARIAN_ENABLED="false"`
