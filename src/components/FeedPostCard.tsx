@@ -5,17 +5,15 @@ import Link from "next/link";
 import {
   ArrowBigUp,
   ArrowUpRight,
-  Bookmark,
   Check,
   CheckCircle2,
   FlaskConical,
   Link2,
   MessageSquare,
-  Sparkles,
   Wrench,
-  X,
 } from "lucide-react";
-import type { Brick, FeedQuotePreview, WorldCollection } from "@/lib/types";
+import { toast } from "sonner";
+import type { Brick, FeedQuotePreview } from "@/lib/types";
 import {
   WINGS,
   formatReadableDate,
@@ -24,6 +22,7 @@ import {
 } from "@/lib/ui-helpers";
 import { useAuth } from "./AuthProvider";
 import { AuthorAttribution, CATEGORY_META } from "./Badges";
+import { SaveToWorldPopover } from "./SaveToWorldPopover";
 
 function getQuoteLabel(q: FeedQuotePreview): string {
   if (q.relation === "formalized_from") {
@@ -57,12 +56,6 @@ export function FeedPostCard({
   const [starred, setStarred] = useState(Boolean(brick.starred_by_me));
   const [starCount, setStarCount] = useState(brick.star_count);
   const [starring, setStarring] = useState(false);
-
-  const [saveOpen, setSaveOpen] = useState(false);
-  const [collections, setCollections] = useState<WorldCollection[]>([]);
-  const [colLoading, setColLoading] = useState(false);
-  const [colTogglingId, setColTogglingId] = useState<string | null>(null);
-  const [savedAny, setSavedAny] = useState(Boolean(brick.saved_by_me));
   const [copiedLink, setCopiedLink] = useState(false);
 
   const wing = WINGS[brick.category];
@@ -82,74 +75,35 @@ export function FeedPostCard({
       return;
     }
     if (starring) return;
+    const prevStarred = starred;
+    const prevCount = starCount;
+    const nextStarred = !prevStarred;
+    const nextCount = Math.max(0, prevCount + (nextStarred ? 1 : -1));
+    setStarred(nextStarred);
+    setStarCount(nextCount);
     setStarring(true);
     try {
       const res = await fetch(`/api/v1/bricks/${brick.id}/star`, {
         method: "POST",
       });
       if (res.status === 401) {
+        setStarred(prevStarred);
+        setStarCount(prevCount);
         openAuthModal("login");
         return;
       }
-      if (res.ok) {
-        const data = await res.json();
-        setStarred(Boolean(data.starred));
-        setStarCount(Number(data.star_count ?? starCount));
+      if (!res.ok) {
+        throw new Error("Could not update upvote");
       }
+      const data = await res.json();
+      setStarred(Boolean(data.starred));
+      setStarCount(Number(data.star_count ?? nextCount));
+    } catch {
+      setStarred(prevStarred);
+      setStarCount(prevCount);
+      toast.error("Could not update upvote");
     } finally {
       setStarring(false);
-    }
-  }
-
-  async function handleOpenSave() {
-    if (!member) {
-      openAuthModal("login");
-      return;
-    }
-    if (saveOpen) {
-      setSaveOpen(false);
-      return;
-    }
-    setSaveOpen(true);
-    setColLoading(true);
-    try {
-      const res = await fetch("/api/v1/collections", { cache: "no-store" });
-      if (res.status === 401) {
-        setSaveOpen(false);
-        openAuthModal("login");
-        return;
-      }
-      if (res.ok) {
-        const data = await res.json();
-        const list: WorldCollection[] = Array.isArray(data.collections)
-          ? data.collections
-          : [];
-        setCollections(list);
-        setSavedAny(list.some((c) => c.brick_ids.includes(brick.id)));
-      }
-    } finally {
-      setColLoading(false);
-    }
-  }
-
-  async function toggleInCollection(colId: string) {
-    setColTogglingId(colId);
-    try {
-      const res = await fetch(`/api/v1/collections/${colId}/bricks`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ brick_id: brick.id, action: "toggle" }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setCollections((prev) => {
-          const next = prev.map((c) => (c.id === colId ? data.collection : c));
-          setSavedAny(next.some((c) => c.brick_ids.includes(brick.id)));
-          return next;
-        });
-      }
-    } finally {
-      setColTogglingId(null);
     }
   }
 
@@ -159,6 +113,7 @@ export function FeedPostCard({
         `${window.location.origin}/bricks/${brick.id}`
       );
       setCopiedLink(true);
+      toast.success("Link copied to clipboard");
       setTimeout(() => setCopiedLink(false), 1600);
     } catch {
       // ignore
@@ -378,21 +333,11 @@ export function FeedPostCard({
                 <span>{nextStepAction.label}</span>
               </Link>
 
-              <button
-                type="button"
-                onClick={handleOpenSave}
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-1 font-medium transition-colors ${
-                  savedAny
-                    ? "bg-[#f2f0ea] text-[#141413]"
-                    : "hover:bg-[#f2f0ea] hover:text-[#141413]"
-                }`}
-              >
-                <Bookmark
-                  className="h-3.5 w-3.5"
-                  fill={savedAny ? "currentColor" : "none"}
-                />
-                <span>{savedAny ? "Saved" : "Save"}</span>
-              </button>
+              <SaveToWorldPopover
+                brickId={brick.id}
+                initialSaved={Boolean(brick.saved_by_me)}
+                variant="feed"
+              />
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -429,68 +374,6 @@ export function FeedPostCard({
                 )}
               </button>
             </div>
-
-            {/* Save-to-World Inline Popover */}
-            {saveOpen && (
-              <div className="absolute left-0 top-9 z-20 w-72 rounded-2xl border border-[#dfdcd3] bg-white p-3.5 shadow-lg">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-[13px] font-bold text-[#141413]">
-                    Save to My World
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setSaveOpen(false)}
-                    className="rounded-md p-1 text-[#76736c] hover:bg-[#f4f2ec]"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                {colLoading ? (
-                  <p className="py-3 text-center text-xs text-[#76736c]">
-                    Loading collections...
-                  </p>
-                ) : collections.length === 0 ? (
-                  <Link
-                    href="/world"
-                    className="block rounded-xl bg-[#faf9f6] p-3 text-center text-xs font-medium text-[#141413] hover:bg-[#f2f0ea]"
-                  >
-                    Create your first collection in My World →
-                  </Link>
-                ) : (
-                  <div className="space-y-1.5">
-                    {collections.map((col) => {
-                      const has = col.brick_ids.includes(brick.id);
-                      return (
-                        <button
-                          key={col.id}
-                          type="button"
-                          disabled={colTogglingId === col.id}
-                          onClick={() => toggleInCollection(col.id)}
-                          className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[13px] transition-colors ${
-                            has
-                              ? "bg-[#141413] font-medium text-white"
-                              : "bg-[#faf9f6] text-[#141413] hover:bg-[#f0eee7]"
-                          }`}
-                        >
-                          <span className="truncate">{col.name}</span>
-                          {has ? (
-                            <Check className="h-3.5 w-3.5 shrink-0" />
-                          ) : (
-                            <Sparkles className="h-3.5 w-3.5 shrink-0 opacity-40" />
-                          )}
-                        </button>
-                      );
-                    })}
-                    <Link
-                      href="/world"
-                      className="mt-1 block pt-1 text-center text-[11.5px] font-medium text-[#6d6a63] hover:text-[#141413]"
-                    >
-                      Manage &amp; export Obsidian ZIP →
-                    </Link>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </div>
       </div>

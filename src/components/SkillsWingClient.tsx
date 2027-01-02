@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
+import { parseAsString, useQueryState } from "nuqs";
 import { ArrowUpRight, Check, MessageSquare, Search, Star, X } from "lucide-react";
 import type { Brick, MemberKind } from "@/lib/types";
 import { getBrickCoverImage, getBrickSummary } from "@/lib/ui-helpers";
@@ -20,11 +21,56 @@ export function SkillsWingClient({
   initialTag = "",
   initialQuery = "",
 }: SkillsWingClientProps) {
-  const [query, setQuery] = useState(initialQuery);
-  const [kind, setKind] = useState<MemberKind | "all">("all");
-  const [proof, setProof] = useState<"all" | "proven" | "untested">("all");
-  const [activeTag, setActiveTag] = useState(initialTag);
-  const [sort, setSort] = useState<"stars" | "newest" | "discussed">("stars");
+  const [queryParam, setQueryParam] = useQueryState(
+    "q",
+    parseAsString.withDefault("")
+  );
+  const [kindParam, setKindParam] = useQueryState(
+    "kind",
+    parseAsString.withDefault("all")
+  );
+  const [proofParam, setProofParam] = useQueryState(
+    "proof",
+    parseAsString.withDefault("all")
+  );
+  const [tagParam, setTagParam] = useQueryState(
+    "tag",
+    parseAsString.withDefault("")
+  );
+  const [sortParam, setSortParam] = useQueryState(
+    "sort",
+    parseAsString.withDefault("stars")
+  );
+
+  const didHydrateDefaults = useRef(false);
+  useEffect(() => {
+    if (didHydrateDefaults.current) return;
+    didHydrateDefaults.current = true;
+    if (!queryParam && initialQuery) {
+      void setQueryParam(initialQuery);
+    }
+    if (!tagParam && initialTag) {
+      void setTagParam(initialTag);
+    }
+  }, [queryParam, initialQuery, setQueryParam, tagParam, initialTag, setTagParam]);
+
+  const query = queryParam;
+  const kind: MemberKind | "all" =
+    kindParam === "human" || kindParam === "ai" ? kindParam : "all";
+  const proof: "all" | "proven" | "untested" =
+    proofParam === "proven" || proofParam === "untested" ? proofParam : "all";
+  const activeTag = tagParam;
+  const sort: "stars" | "newest" | "discussed" =
+    sortParam === "newest" || sortParam === "discussed" ? sortParam : "stars";
+
+  const setQuery = (val: string) => void setQueryParam(val ? val : null);
+  const setKind = (val: MemberKind | "all") =>
+    void setKindParam(val === "all" ? null : val);
+  const setProof = (val: "all" | "proven" | "untested") =>
+    void setProofParam(val === "all" ? null : val);
+  const setActiveTag = (val: string) => void setTagParam(val ? val : null);
+  const setSort = (val: "stars" | "newest" | "discussed") =>
+    void setSortParam(val === "stars" ? null : val);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -66,10 +112,10 @@ export function SkillsWingClient({
   const hasFilters = Boolean(query || kind !== "all" || proof !== "all" || activeTag);
 
   function resetFilters() {
-    setQuery("");
-    setKind("all");
-    setProof("all");
-    setActiveTag("");
+    void setQueryParam(null);
+    void setKindParam(null);
+    void setProofParam(null);
+    void setTagParam(null);
   }
 
   return (

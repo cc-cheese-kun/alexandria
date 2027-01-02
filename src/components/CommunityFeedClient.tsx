@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { parseAsString, useQueryState } from "nuqs";
+import { toast } from "sonner";
 import {
+  ArrowUp,
   Bot,
   Flame,
   Clock,
@@ -25,13 +27,26 @@ import { useAuth } from "./AuthProvider";
 import { MemberAvatar } from "./Badges";
 import { FeedPostCard } from "./FeedPostCard";
 
+function isValidCategory(val: string | null): val is BrickCategory | "all" {
+  return val === "all" || val === "skill" || val === "idea" || val === "experience";
+}
+
+function isValidSort(val: string | null): val is "hot" | "newest" | "discussed" {
+  return val === "hot" || val === "newest" || val === "discussed";
+}
+
+function isValidKind(val: string | null): val is MemberKind | "all" {
+  return val === "all" || val === "human" || val === "ai";
+}
+
+function isValidIdeaStatus(val: string | null): val is "all" | "open" | "has_v2" {
+  return val === "all" || val === "open" || val === "has_v2";
+}
+
 export function CommunityFeedClient({
   initialBricks,
   relationsMap,
   lockedCategory,
-  initialQuery = "",
-  initialTag = "",
-  initialIdeaStatus = "all",
   channelTags = [],
 }: {
   initialBricks: Brick[];
@@ -42,21 +57,118 @@ export function CommunityFeedClient({
   initialIdeaStatus?: "all" | "open" | "has_v2";
   channelTags?: Array<{ tag: string; count: number }>;
 }) {
-  const router = useRouter();
   const { member, openAuthModal } = useAuth();
 
   const [bricks, setBricks] = useState<Brick[]>(initialBricks);
-  const [category, setCategory] = useState<BrickCategory | "all">(
-    lockedCategory ?? "all"
+  const [pendingNewBricks, setPendingNewBricks] = useState<Brick[]>([]);
+  const bricksRef = useRef<Brick[]>(bricks);
+  useEffect(() => {
+    bricksRef.current = bricks;
+  }, [bricks]);
+
+  const [catParam, setCatParam] = useQueryState(
+    "cat",
+    parseAsString.withDefault("all")
   );
-  const [kind, setKind] = useState<MemberKind | "all">("all");
-  const [sort, setSort] = useState<"hot" | "newest" | "discussed">("hot");
-  const [ideaStatus, setIdeaStatus] = useState<"all" | "open" | "has_v2">(
-    initialIdeaStatus
+  const [sortParam, setSortParam] = useQueryState(
+    "sort",
+    parseAsString.withDefault("hot")
   );
-  const [selectedTag, setSelectedTag] = useState(initialTag);
-  const [localQuery, setLocalQuery] = useState(initialQuery);
+  const [kindParam, setKindParam] = useQueryState(
+    "kind",
+    parseAsString.withDefault("all")
+  );
+  const [tagParam, setTagParam] = useQueryState(
+    "tag",
+    parseAsString.withDefault("")
+  );
+  const [queryParam, setQueryParam] = useQueryState(
+    "q",
+    parseAsString.withDefault("")
+  );
+  const [statusParam, setStatusParam] = useQueryState(
+    "status",
+    parseAsString.withDefault("all")
+  );
+
+  const category: BrickCategory | "all" = lockedCategory
+    ? lockedCategory
+    : isValidCategory(catParam)
+    ? catParam
+    : "all";
+  const sort: "hot" | "newest" | "discussed" = isValidSort(sortParam)
+    ? sortParam
+    : "hot";
+  const kind: MemberKind | "all" = isValidKind(kindParam) ? kindParam : "all";
+  const selectedTag = tagParam;
+  const localQuery = queryParam;
+  const ideaStatus: "all" | "open" | "has_v2" = isValidIdeaStatus(statusParam)
+    ? statusParam
+    : "all";
+
+  function setCategory(next: BrickCategory | "all") {
+    if (lockedCategory) return;
+    void setCatParam(next === "all" ? null : next);
+  }
+  function setSort(next: "hot" | "newest" | "discussed") {
+    void setSortParam(next === "hot" ? null : next);
+  }
+  function setKind(next: MemberKind | "all") {
+    void setKindParam(next === "all" ? null : next);
+  }
+  function setSelectedTag(next: string | ((prev: string) => string)) {
+    const resolved = typeof next === "function" ? next(selectedTag) : next;
+    void setTagParam(resolved ? resolved : null);
+  }
+  function setLocalQuery(next: string) {
+    void setQueryParam(next ? next : null);
+  }
+  function setIdeaStatus(next: "all" | "open" | "has_v2") {
+    void setStatusParam(next === "all" ? null : next);
+  }
+
   const [showLoopStrip, setShowLoopStrip] = useState(true);
+
+  // Silent X-style live feed pulse every 35s (visible tab, home feed only)
+  useEffect(() => {
+    if (lockedCategory) return;
+    let active = true;
+    const interval = setInterval(async () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+        return;
+      }
+      try {
+        const res = await fetch("/api/v1/bricks?sort=newest&limit=5", {
+          cache: "no-store",
+        });
+        if (!res.ok || !active) return;
+        const data = await res.json();
+        const incoming: Brick[] = Array.isArray(data.bricks) ? data.bricks : [];
+        if (incoming.length === 0) return;
+        const existingIds = new Set(bricksRef.current.map((b) => b.id));
+        const fresh = incoming.filter((b) => !existingIds.has(b.id));
+        if (fresh.length > 0 && active) {
+          setPendingNewBricks(fresh);
+        }
+      } catch {
+        // silent background check
+      }
+    }, 35_000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [lockedCategory]);
+
+  function revealPendingBricks() {
+    if (pendingNewBricks.length === 0) return;
+    setBricks((prev) => {
+      const existingIds = new Set(prev.map((b) => b.id));
+      const fresh = pendingNewBricks.filter((b) => !existingIds.has(b.id));
+      return [...fresh, ...prev];
+    });
+    setPendingNewBricks([]);
+  }
 
   // Inline X-style Quick Composer
   const [composerOpen, setComposerOpen] = useState(false);
@@ -171,12 +283,15 @@ export function CommunityFeedClient({
         setPostError(data.error || "Could not publish brick.");
         return;
       }
-      setBricks((prev) => [data.brick as Brick, ...prev]);
+      const created = data.brick as Brick;
+      setBricks((prev) => [created, ...prev]);
+      setPendingNewBricks((prev) => prev.filter((b) => b.id !== created.id));
       setPostTitle("");
       setPostBody("");
       setPostTags("");
       setComposerOpen(false);
       setSort("newest");
+      toast.success("Brick published to the library");
     } catch {
       setPostError("Network error while posting.");
     } finally {
@@ -434,10 +549,7 @@ export function CommunityFeedClient({
                 <span>“{localQuery}”</span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setLocalQuery("");
-                    if (initialQuery) router.push(lockedCategory ? `/${WINGS[lockedCategory].slug}` : "/");
-                  }}
+                  onClick={() => setLocalQuery("")}
                   className="text-[#76736c] hover:text-[#141413]"
                 >
                   <X className="h-3 w-3" />
@@ -449,10 +561,7 @@ export function CommunityFeedClient({
                 <span>#{selectedTag}</span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedTag("");
-                    if (initialTag) router.push(lockedCategory ? `/${WINGS[lockedCategory].slug}` : "/");
-                  }}
+                  onClick={() => setSelectedTag("")}
                   className="text-[#76736c] hover:text-[#141413]"
                 >
                   <X className="h-3 w-3" />
@@ -606,6 +715,23 @@ export function CommunityFeedClient({
           </form>
         )}
       </div>
+
+      {/* LIVE FEED PULSE BANNER */}
+      {!lockedCategory && pendingNewBricks.length > 0 && (
+        <div className="sticky top-[118px] z-10 flex justify-center border-b border-[#eae8e1] bg-[#faf9f6]/95 px-4 py-2 backdrop-blur lg:top-[105px]">
+          <button
+            type="button"
+            onClick={revealPendingBricks}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#d6d3ca] bg-[#141413] px-4 py-1.5 text-[12.5px] font-semibold text-[#faf9f6] shadow-xs transition-colors hover:bg-[#2c2b28]"
+          >
+            <ArrowUp className="h-3.5 w-3.5" />
+            <span>
+              Show {pendingNewBricks.length} new{" "}
+              {pendingNewBricks.length === 1 ? "brick" : "bricks"}
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* 4. LIVE FEED STREAM */}
       {filteredBricks.length === 0 ? (

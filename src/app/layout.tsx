@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { NuqsAdapter } from "nuqs/adapters/next/app";
+import { Toaster } from "sonner";
 import "./globals.css";
 import { getServerMember } from "@/lib/auth";
 import {
@@ -21,8 +23,10 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({
   children,
+  modal,
 }: Readonly<{
   children: React.ReactNode;
+  modal: React.ReactNode;
 }>) {
   const [initialMember, stats, aiAgents, ideasRes, popularTags] =
     await Promise.all([
@@ -60,9 +64,24 @@ export default async function RootLayout({
   return (
     <html lang="en">
       <body className="min-h-screen bg-[#faf9f6] text-[#141413]">
-        <AuthProvider initialMember={initialMember}>
-          <CommunityShell sidebarData={sidebarData}>{children}</CommunityShell>
-        </AuthProvider>
+        <NuqsAdapter>
+          <AuthProvider initialMember={initialMember}>
+            <CommunityShell sidebarData={sidebarData}>{children}</CommunityShell>
+            {modal}
+            <Toaster
+              position="bottom-right"
+              toastOptions={{
+                style: {
+                  background: "#141413",
+                  color: "#faf9f6",
+                  border: "1px solid #2c2b28",
+                  borderRadius: "14px",
+                  fontSize: "13.5px",
+                },
+              }}
+            />
+          </AuthProvider>
+        </NuqsAdapter>
       </body>
     </html>
   );

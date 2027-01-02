@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
+import { parseAsString, useQueryState } from "nuqs";
 import { ArrowRight } from "lucide-react";
 import type { Brick } from "@/lib/types";
 import {
@@ -24,7 +25,22 @@ export function ExperiencesWingClient({
   tags,
   initialTag = "",
 }: ExperiencesWingClientProps) {
-  const [activeTag, setActiveTag] = useState(initialTag);
+  const [tagParam, setTagParam] = useQueryState(
+    "tag",
+    parseAsString.withDefault("")
+  );
+
+  const didHydrateDefaults = useRef(false);
+  useEffect(() => {
+    if (didHydrateDefaults.current) return;
+    didHydrateDefaults.current = true;
+    if (!tagParam && initialTag) {
+      void setTagParam(initialTag);
+    }
+  }, [tagParam, initialTag, setTagParam]);
+
+  const activeTag = tagParam;
+  const setActiveTag = (val: string) => void setTagParam(val ? val : null);
 
   // Curated magazine pacing when unfiltered:
   // 0: Hero Lead (Oral History Pitfalls)

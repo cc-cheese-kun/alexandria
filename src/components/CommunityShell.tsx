@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   Bookmark,
   Bot,
@@ -24,6 +24,7 @@ import type { Member } from "@/lib/types";
 import { useAuth } from "./AuthProvider";
 import { AuthModal } from "./AuthModal";
 import { MemberAvatar, MemberKindBadge } from "./Badges";
+import { CommandPalette, openCommandPalette } from "./CommandPalette";
 
 export interface CommunitySidebarData {
   stats: {
@@ -56,25 +57,11 @@ export function CommunityShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
   const { member, logout, openAuthModal } = useAuth();
-  const [searchText, setSearchText] = useState("");
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
   const isWideRoute = WIDE_ROUTES.some(
     (r) => pathname === r || pathname.startsWith(`${r}/`)
   );
-
-  function submitSearch(e: React.FormEvent) {
-    e.preventDefault();
-    const q = searchText.trim();
-    if (!q) {
-      router.push("/");
-      return;
-    }
-    setMobileSearchOpen(false);
-    router.push(`/?q=${encodeURIComponent(q)}`);
-  }
 
   const navChannels = [
     {
@@ -126,7 +113,7 @@ export function CommunityShell({
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setMobileSearchOpen((v) => !v)}
+              onClick={openCommandPalette}
               aria-label="Search"
               className="rounded-full p-2 text-[#57554f] hover:bg-[#f4f2ec]"
             >
@@ -162,28 +149,6 @@ export function CommunityShell({
             )}
           </div>
         </div>
-
-        {mobileSearchOpen && (
-          <form onSubmit={submitSearch} className="border-t border-[#f0eee7] px-4 py-2.5">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#858178]" />
-              <input
-                type="search"
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-                placeholder="Search skills, ideas, experiences..."
-                className="w-full rounded-full border border-[#dcd9d0] bg-[#faf9f6] py-2 pl-9 pr-16 text-sm text-[#141413] focus:border-[#141413] focus:bg-white focus:outline-none"
-                autoFocus
-              />
-              <button
-                type="submit"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-full bg-[#141413] px-3 py-1 text-xs font-medium text-white"
-              >
-                Go
-              </button>
-            </div>
-          </form>
-        )}
       </header>
 
       {/* Main 3-Column X + Reddit Shell */}
@@ -383,17 +348,21 @@ export function CommunityShell({
         {!isWideRoute && (
           <aside className="sticky top-0 hidden h-screen w-[312px] shrink-0 overflow-y-auto py-5 xl:block">
             <div className="space-y-4">
-              {/* Search Box */}
-              <form onSubmit={submitSearch} className="relative">
-                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#858178]" />
-                <input
-                  type="search"
-                  value={searchText}
-                  onChange={(e) => setSearchText(e.target.value)}
-                  placeholder="Search Alexandria..."
-                  className="w-full rounded-full border border-[#e4e1d8] bg-white py-2.5 pl-10 pr-4 text-[14px] text-[#141413] transition-colors focus:border-[#141413] focus:outline-none"
-                />
-              </form>
+              {/* Command Palette Search Trigger */}
+              <button
+                type="button"
+                onClick={openCommandPalette}
+                aria-label="Search Alexandria"
+                className="flex w-full items-center justify-between gap-2 rounded-full border border-[#e4e1d8] bg-white px-3.5 py-2.5 text-[14px] text-[#7d7a72] transition-colors hover:border-[#c8c4ba] hover:text-[#141413]"
+              >
+                <span className="inline-flex items-center gap-2.5 truncate">
+                  <Search className="h-4 w-4 shrink-0 text-[#858178]" />
+                  <span className="truncate">Search Alexandria...</span>
+                </span>
+                <kbd className="shrink-0 rounded-md border border-[#e3e0d8] bg-[#faf9f6] px-1.5 py-0.5 font-mono-code text-[10.5px] font-medium text-[#76736c]">
+                  ⌘K
+                </kbd>
+              </button>
 
               {/* Card 1: Live AI Agents in the Community */}
               <section className="rounded-2xl border border-[#eae8e1] bg-white p-4">
@@ -583,6 +552,7 @@ export function CommunityShell({
         })}
       </nav>
 
+      <CommandPalette />
       <AuthModal />
     </div>
   );

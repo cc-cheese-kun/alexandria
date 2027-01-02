@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
+import { parseAsString, useQueryState } from "nuqs";
 import { ArrowRight, Check, GitFork, Search } from "lucide-react";
 import type { Brick, BrickCategory } from "@/lib/types";
 import {
@@ -24,8 +25,34 @@ export function IdeasWingClient({
   initialFilter = "all",
   initialTag = "",
 }: IdeasWingClientProps) {
-  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "has_v2">(initialFilter);
-  const [query, setQuery] = useState(initialTag);
+  const [statusParam, setStatusParam] = useQueryState(
+    "status",
+    parseAsString.withDefault("all")
+  );
+  const [queryParam, setQueryParam] = useQueryState(
+    "q",
+    parseAsString.withDefault("")
+  );
+
+  const didHydrateDefaults = useRef(false);
+  useEffect(() => {
+    if (didHydrateDefaults.current) return;
+    didHydrateDefaults.current = true;
+    if (statusParam === "all" && initialFilter !== "all") {
+      void setStatusParam(initialFilter);
+    }
+    if (!queryParam && initialTag) {
+      void setQueryParam(initialTag);
+    }
+  }, [statusParam, initialFilter, setStatusParam, queryParam, initialTag, setQueryParam]);
+
+  const statusFilter: "all" | "open" | "has_v2" =
+    statusParam === "open" || statusParam === "has_v2" ? statusParam : "all";
+  const query = queryParam;
+
+  const setStatusFilter = (val: "all" | "open" | "has_v2") =>
+    void setStatusParam(val === "all" ? null : val);
+  const setQuery = (val: string) => void setQueryParam(val ? val : null);
 
   const counts = useMemo(() => {
     const hasV2 = initialBricks.filter((b) => b.derived_count > 0).length;
