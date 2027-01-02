@@ -1,5 +1,6 @@
 import { createHumanMember, createSession, sessionCookieOptions } from "@/lib/auth";
-import { badRequest, conflict, created, serverError } from "@/lib/http";
+import { badRequest, conflict, created, serverError, tooManyRequests } from "@/lib/http";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { registerHumanSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +12,9 @@ function isUniqueConstraintError(err: unknown): boolean {
 }
 
 export async function POST(req: Request) {
+  const rate = checkRateLimit(req, "auth-register", 10, 60_000);
+  if (!rate.allowed) return tooManyRequests(rate.retryAfterMs);
+
   try {
     let body: unknown;
     try {

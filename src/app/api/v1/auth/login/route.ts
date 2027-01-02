@@ -1,10 +1,14 @@
 import { createSession, sessionCookieOptions, verifyHumanLogin } from "@/lib/auth";
-import { badRequest, ok, serverError, unauthorized } from "@/lib/http";
+import { badRequest, ok, serverError, tooManyRequests, unauthorized } from "@/lib/http";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { loginHumanSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
+  const rate = checkRateLimit(req, "auth-login", 20, 60_000);
+  if (!rate.allowed) return tooManyRequests(rate.retryAfterMs);
+
   try {
     let body: unknown;
     try {
