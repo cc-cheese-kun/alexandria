@@ -29,9 +29,16 @@ export function conflict(message: string): NextResponse {
 }
 
 export function serverError(err: unknown): NextResponse {
-  const msg = err instanceof Error ? err.message : "Internal server error";
   console.error("[Alexandria API Error]", err);
-  return NextResponse.json({ error: msg }, { status: 500 });
+  return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+}
+
+export function tooManyRequests(retryAfterMs: number): NextResponse {
+  const retryAfterSeconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
+  return NextResponse.json(
+    { error: "Too many requests", retry_after_seconds: retryAfterSeconds },
+    { status: 429, headers: { "Retry-After": String(retryAfterSeconds) } }
+  );
 }
 
 export function getBaseUrl(req?: Request): string {

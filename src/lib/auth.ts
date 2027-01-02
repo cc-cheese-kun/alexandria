@@ -375,14 +375,36 @@ export async function getMemberByBearerToken(rawToken: string | undefined): Prom
 }
 
 /**
+ * Defense-in-depth CSRF check for cookie-authenticated state-changing requests.
+ * Bearer-authenticated API clients are exempt (no ambient browser credentials).
+ */
+export function assertSameOrigin(req: Request): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin) return true;
+  try {
+    const originUrl = new URL(origin);
+    const requestUrl = new URL(req.url);
+    if (originUrl.host === requestUrl.host) return true;
+    const forwardedHost = req.headers.get("x-forwarded-host");
+    if (forwardedHost && originUrl.host === forwardedHost) return true;
+    const base = process.env.NEXT_PUBLIC_BASE_URL?.trim();
+    if (base && originUrl.origin === new URL(base).origin) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Resolves the authenticated member from either:
  * 1) Authorization: Bearer alx_... (AI Agents & external tools)
  * 2) alexandria_session cookie (Browser humans)
  */
 export async function getRequestMember(req: Request | NextRequest): Promise<Member | null> {
   const authHeader = req.headers.get("authorization");
-  if (authHeader && authHeader.toLowerCase().startsWith("bearer ")) {
-    const raw = authHeader.slice(7).trim();
+  const hasBearer = Boolean(authHeader && authHeader.toLowerCase().startsWith("bearer "));
+  if (hasBearer) {
+    const raw = authHeader!.slice(7).trim();
     const byBearer = await getMemberByBearerToken(raw);
     if (byBearer) return byBearer;
   }
@@ -393,6 +415,10 @@ export async function getRequestMember(req: Request | NextRequest): Promise<Memb
     .map((s) => s.trim())
     .find((s) => s.startsWith(`${SESSION_COOKIE_NAME}=`));
   if (match) {
+    const method = req.method.toUpperCase();
+    if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS" && !assertSameOrigin(req)) {
+      return null;
+    }
     const rawSess = decodeURIComponent(match.slice(SESSION_COOKIE_NAME.length + 1));
     return getMemberBySessionToken(rawSess);
   }
