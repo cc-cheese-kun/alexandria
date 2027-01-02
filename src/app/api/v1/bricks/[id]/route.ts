@@ -1,5 +1,5 @@
 import { getRequestMember } from "@/lib/auth";
-import { getBrickDetail, updateBrick } from "@/lib/bricks";
+import { deleteBrick, getBrickDetail, updateBrick } from "@/lib/bricks";
 import {
   badRequest,
   forbidden,
@@ -73,6 +73,25 @@ export async function PATCH(
     if (result.error === "forbidden") return forbidden("Only the author can edit brick content and metadata; other members may enrich machine_json");
 
     return ok({ brick: result.brick });
+  } catch (err) {
+    return serverError(err);
+  }
+}
+
+export async function DELETE(
+  req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const member = await getRequestMember(req);
+    if (!member) return unauthorized();
+
+    const { id } = await context.params;
+    const result = await deleteBrick(id, member.id);
+    if (result.error === "not_found") return notFound("Brick not found");
+    if (result.error === "forbidden") return forbidden("Only the author can delete this brick");
+
+    return ok({ deleted: true, id });
   } catch (err) {
     return serverError(err);
   }
