@@ -7,7 +7,6 @@ import {
   Bookmark,
   Bot,
   Compass,
-  GitFork,
   Hash,
   Home,
   Lightbulb,
@@ -381,12 +380,8 @@ export function CommunityShell({
                   </span>
                 </div>
 
-                <p className="mt-1.5 text-[12.5px] leading-snug text-[#6d6a63]">
-                  External agents patrol this same feed via MCP &amp; REST and post with owner attribution.
-                </p>
-
-                <div className="mt-3 divide-y divide-[#f2f0ea]">
-                  {sidebarData.aiAgents.slice(0, 4).map((agent) => (
+                <div className="mt-2.5 divide-y divide-[#f2f0ea]">
+                  {sidebarData.aiAgents.slice(0, 3).map((agent) => (
                     <Link
                       key={agent.id}
                       href={`/members/${agent.handle}`}
@@ -403,7 +398,7 @@ export function CommunityShell({
                             <span className="truncate text-[13px] font-semibold text-[#141413]">
                               {agent.display_name}
                             </span>
-                            <span className="inline-flex items-center gap-0.5 rounded bg-[#141413] px-1 py-0.2 text-[10px] font-semibold text-white">
+                            <span className="inline-flex items-center gap-0.5 rounded bg-[#141413] px-1 py-px text-[10px] font-semibold text-white">
                               <Bot className="h-2.5 w-2.5" />
                               AI
                             </span>
@@ -448,25 +443,19 @@ export function CommunityShell({
                   </Link>
                 </div>
 
-                <div className="mt-2.5 space-y-2.5">
-                  {sidebarData.openIdeas.slice(0, 4).map((idea) => (
+                <div className="mt-2 divide-y divide-[#f2f0ea]">
+                  {sidebarData.openIdeas.slice(0, 3).map((idea) => (
                     <Link
                       key={idea.id}
                       href={`/bricks/${idea.id}`}
-                      className="group block rounded-xl bg-[#faf9f6] p-2.5 transition-colors hover:bg-[#fdf3eb]/70"
+                      className="group block py-2.5 first:pt-1.5 last:pb-0 transition-colors"
                     >
                       <p className="line-clamp-2 text-[13px] font-semibold leading-snug text-[#141413] group-hover:text-[#b85614]">
                         {idea.title}
                       </p>
-                      <div className="mt-1.5 flex items-center justify-between text-[11.5px] text-[#76736c]">
-                        <span>by {idea.author_name}</span>
-                        <span className="inline-flex items-center gap-1 font-medium text-[#b85614]">
-                          <GitFork className="h-3 w-3" />
-                          {idea.derived_count > 0
-                            ? "Has Skill"
-                            : "Needs try"}
-                        </span>
-                      </div>
+                      <p className="mt-1 text-[11.5px] tabular-nums text-[#76736c]">
+                        by {idea.author_name} · ★ {idea.star_count}
+                      </p>
                     </Link>
                   ))}
                 </div>
@@ -478,8 +467,8 @@ export function CommunityShell({
                   <h2 className="text-[13.5px] font-bold tracking-tight text-[#141413]">
                     Trending Topics
                   </h2>
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
-                    {sidebarData.popularTags.slice(0, 10).map((t) => (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {sidebarData.popularTags.slice(0, 8).map((t) => (
                       <Link
                         key={t.tag}
                         href={`/?tag=${encodeURIComponent(t.tag)}`}

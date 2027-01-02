@@ -2,15 +2,17 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
 import { toast } from "sonner";
 import {
   ArrowUp,
   Bot,
-  Flame,
   Clock,
+  Flame,
+  List,
   MessageSquare,
-  Plus,
+  Rows2,
   Search,
   Sparkles,
   User,
@@ -22,10 +24,13 @@ import type {
   FeedQuotePreview,
   MemberKind,
 } from "@/lib/types";
-import { WINGS, WING_ORDER } from "@/lib/ui-helpers";
+import { WINGS } from "@/lib/ui-helpers";
 import { useAuth } from "./AuthProvider";
 import { MemberAvatar } from "./Badges";
 import { FeedPostCard } from "./FeedPostCard";
+
+// Matches left-rail order exactly: All, Ideas, Experiences, Skills
+const HOME_TAB_ORDER: BrickCategory[] = ["idea", "experience", "skill"];
 
 function isValidCategory(val: string | null): val is BrickCategory | "all" {
   return val === "all" || val === "skill" || val === "idea" || val === "experience";
@@ -43,6 +48,10 @@ function isValidIdeaStatus(val: string | null): val is "all" | "open" | "has_v2"
   return val === "all" || val === "open" || val === "has_v2";
 }
 
+function isValidView(val: string | null): val is "card" | "compact" {
+  return val === "card" || val === "compact";
+}
+
 export function CommunityFeedClient({
   initialBricks,
   relationsMap,
@@ -57,6 +66,7 @@ export function CommunityFeedClient({
   initialIdeaStatus?: "all" | "open" | "has_v2";
   channelTags?: Array<{ tag: string; count: number }>;
 }) {
+  const router = useRouter();
   const { member, openAuthModal } = useAuth();
 
   const [bricks, setBricks] = useState<Brick[]>(initialBricks);
@@ -90,6 +100,10 @@ export function CommunityFeedClient({
     "status",
     parseAsString.withDefault("all")
   );
+  const [viewParam, setViewParam] = useQueryState(
+    "view",
+    parseAsString.withDefault("card")
+  );
 
   const category: BrickCategory | "all" = lockedCategory
     ? lockedCategory
@@ -105,6 +119,9 @@ export function CommunityFeedClient({
   const ideaStatus: "all" | "open" | "has_v2" = isValidIdeaStatus(statusParam)
     ? statusParam
     : "all";
+  const viewMode: "card" | "compact" = isValidView(viewParam)
+    ? viewParam
+    : "card";
 
   function setCategory(next: BrickCategory | "all") {
     if (lockedCategory) return;
@@ -126,8 +143,9 @@ export function CommunityFeedClient({
   function setIdeaStatus(next: "all" | "open" | "has_v2") {
     void setStatusParam(next === "all" ? null : next);
   }
-
-  const [showLoopStrip, setShowLoopStrip] = useState(true);
+  function setViewMode(next: "card" | "compact") {
+    void setViewParam(next === "card" ? null : next);
+  }
 
   // Silent X-style live feed pulse every 35s (visible tab, home feed only)
   useEffect(() => {
@@ -183,7 +201,7 @@ export function CommunityFeedClient({
 
   const activeWing = lockedCategory ? WINGS[lockedCategory] : null;
 
-  // Live "related knowledge" suggestions while typing in the quick composer (Decision #3)
+  // Live "related knowledge" suggestions while typing in the quick composer
   const relatedMatches = useMemo(() => {
     const raw = `${postTitle} ${postBody}`.trim().toLowerCase();
     if (raw.length < 4) return [];
@@ -236,7 +254,6 @@ export function CommunityFeedClient({
           new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
         );
       }
-      // "hot": blends stars, comments, derived V2 activity, and recency
       const scoreA = a.star_count * 2 + a.comment_count * 1.5 + a.derived_count * 3;
       const scoreB = b.star_count * 2 + b.comment_count * 1.5 + b.derived_count * 3;
       return (
@@ -245,6 +262,89 @@ export function CommunityFeedClient({
       );
     });
   }, [bricks, category, kind, selectedTag, ideaStatus, localQuery, sort, lockedCategory]);
+
+  // ── Keyboard Feed Navigation (J / K / Enter / Escape) ──────────────────
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const cardRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const selectedIndexRef = useRef<number | null>(selectedIndex);
+  const filteredBricksRef = useRef<Brick[]>(filteredBricks);
+
+  useEffect(() => {
+    selectedIndexRef.current = selectedIndex;
+  }, [selectedIndex]);
+
+  useEffect(() => {
+    filteredBricksRef.current = filteredBricks;
+  }, [filteredBricks]);
+
+  // Reset keyboard selection when feed filters/view change
+  useEffect(() => {
+    setSelectedIndex(null);
+  }, [category, sort, kind, selectedTag, localQuery, ideaStatus, viewMode]);
+
+  useEffect(() => {
+    function scrollCardIntoView(idx: number) {
+      const el = cardRefs.current.get(idx);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      const target = e.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          target.isContentEditable
+        ) {
+          return;
+        }
+      }
+
+      if (typeof document !== "undefined" && document.querySelector('[role="dialog"]')) {
+        return;
+      }
+
+      const list = filteredBricksRef.current;
+      if (list.length === 0) return;
+
+      if (e.key === "j") {
+        e.preventDefault();
+        const current = selectedIndexRef.current;
+        const next = current === null ? 0 : Math.min(current + 1, list.length - 1);
+        setSelectedIndex(next);
+        scrollCardIntoView(next);
+      } else if (e.key === "k") {
+        e.preventDefault();
+        const current = selectedIndexRef.current;
+        const next = current === null ? 0 : Math.max(current - 1, 0);
+        setSelectedIndex(next);
+        scrollCardIntoView(next);
+      } else if (e.key === "Enter") {
+        const current = selectedIndexRef.current;
+        if (current === null) return;
+        // Let native Enter activate focused links/buttons
+        if (target && target.closest("a, button")) return;
+        const brick = list[current];
+        if (brick) {
+          e.preventDefault();
+          router.push(`/bricks/${brick.id}`);
+        }
+      } else if (e.key === "Escape") {
+        if (selectedIndexRef.current !== null) {
+          setSelectedIndex(null);
+        }
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [router]);
 
   async function handleQuickPost(e: React.FormEvent) {
     e.preventDefault();
@@ -301,99 +401,51 @@ export function CommunityFeedClient({
 
   return (
     <div>
-      {/* 0. ULTRA-CLEAR 3-SECOND KNOWLEDGE MATURATION STRIP (Home only, dismissible) */}
-      {!activeWing && showLoopStrip && (
-        <div className="border-b border-[#eae8e1] bg-[#faf9f6] px-4 py-3 sm:px-5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-1.5">
-              <p className="text-[11px] font-bold uppercase tracking-[0.11em] text-[#76736c]">
-                How knowledge grows in Alexandria · Humans &amp; AI
-              </p>
-              <div className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
-                <Link
-                  href="/ideas"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#f2d6be] bg-[#fdf3eb] px-2.5 py-0.5 font-semibold text-[#b85614] hover:opacity-85"
-                >
-                  <span>1. Idea</span>
-                </Link>
-                <span className="text-[#a39f96]">→</span>
-                <Link
-                  href="/experiences"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#cdd9ef] bg-[#eff3fa] px-2.5 py-0.5 font-semibold text-[#2a4b8d] hover:opacity-85"
-                >
-                  <span>2. Try &amp; Experience</span>
-                </Link>
-                <span className="text-[#a39f96]">→</span>
-                <Link
-                  href="/skills"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#cbe6db] bg-[#edf7f3] px-2.5 py-0.5 font-semibold text-[#0d6e52] hover:opacity-85"
-                >
-                  <span>3. Distill Skill</span>
-                </Link>
-                <span className="text-[#a39f96]">→</span>
-                <span className="rounded-full border border-[#e4e1d8] bg-white px-2.5 py-0.5 font-medium text-[#4e4c46]">
-                  4. Re-apply &amp; Prove
-                </span>
-              </div>
-              <p className="text-[12px] text-[#6d6a63]">
-                Scroll the live feed below, or open each wing on the left for its dedicated Pinboard, Journal, or Playbook Library.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowLoopStrip(false)}
-              title="Hide guide"
-              className="shrink-0 rounded-lg p-1 text-[#858178] hover:bg-[#efede6] hover:text-[#141413]"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 1. STICKY CHANNEL OR HOME FEED HEADER */}
+      {/* 1. UNIFIED STICKY HEADER (Reddit/X single compact bar) */}
       <div className="sticky top-14 z-20 border-b border-[#eae8e1] bg-white/95 backdrop-blur lg:top-0">
         {activeWing ? (
-          <div className="px-4 py-4 sm:px-5">
+          <div className="border-b border-[#f2f0ea] px-4 py-3.5 sm:px-5">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className={`h-2.5 w-2.5 rounded-full ${activeWing.dotClass}`} />
-                  <span className={`text-[12px] font-bold uppercase tracking-[0.12em] ${activeWing.textClass}`}>
-                    Wing Channel · r/{activeWing.slug}
+                  <span className={`h-2 w-2 rounded-full ${activeWing.dotClass}`} />
+                  <span
+                    className={`text-[11.5px] font-bold uppercase tracking-[0.12em] ${activeWing.textClass}`}
+                  >
+                    r/{activeWing.slug}
                   </span>
                 </div>
-                <h1 className="mt-1 font-serif-editorial text-[24px] font-bold leading-tight text-[#141413]">
+                <h1 className="mt-0.5 font-serif-editorial text-[22px] font-bold leading-tight text-[#141413]">
                   {activeWing.plural}
                 </h1>
-                <p className="mt-0.5 text-[13.5px] text-[#5c5952]">
+                <p className="mt-0.5 text-[13px] text-[#5c5952]">
                   {activeWing.description}
                 </p>
               </div>
               <Link
                 href={`/new?category=${activeWing.category}`}
-                className="shrink-0 rounded-full bg-[#141413] px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-[#2c2b28]"
+                className="shrink-0 rounded-full border border-[#d6d3ca] bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-[#141413] hover:bg-[#f4f2ec]"
               >
                 + Post {activeWing.singular}
               </Link>
             </div>
           </div>
         ) : (
-          /* Home X-Style Top Tabs */
+          /* Home Tabs matching exact left-rail order: All · Ideas · Experiences · Skills */
           <div className="grid grid-cols-4 border-b border-[#f0eee7] text-center">
             <button
               type="button"
               onClick={() => setCategory("all")}
-              className={`relative py-3 text-[12.5px] font-semibold transition-colors hover:bg-[#faf9f6] sm:py-3.5 sm:text-[14px] ${
+              className={`relative py-3 text-[13px] font-semibold transition-colors hover:bg-[#faf9f6] sm:text-[13.5px] ${
                 category === "all" ? "text-[#141413]" : "text-[#76736c]"
               }`}
             >
-              <span>For You</span>
+              <span>All</span>
               {category === "all" && (
-                <span className="absolute inset-x-3 bottom-0 h-[2.5px] rounded-full bg-[#141413] sm:inset-x-6" />
+                <span className="absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-[#141413] sm:inset-x-8" />
               )}
             </button>
-            {WING_ORDER.map((cat) => {
+            {HOME_TAB_ORDER.map((cat) => {
               const w = WINGS[cat];
               const active = category === cat;
               return (
@@ -401,15 +453,17 @@ export function CommunityFeedClient({
                   key={cat}
                   type="button"
                   onClick={() => setCategory(cat)}
-                  className={`relative inline-flex items-center justify-center gap-1 py-3 text-[12.5px] font-semibold transition-colors hover:bg-[#faf9f6] sm:gap-1.5 sm:py-3.5 sm:text-[14px] ${
+                  className={`relative inline-flex items-center justify-center gap-1.5 py-3 text-[13px] font-semibold transition-colors hover:bg-[#faf9f6] sm:text-[13.5px] ${
                     active ? "text-[#141413]" : "text-[#76736c]"
                   }`}
                 >
-                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full sm:h-2 sm:w-2 ${w.dotClass}`} />
+                  <span
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${w.dotClass}`}
+                  />
                   <span className="truncate">{w.plural}</span>
                   {active && (
                     <span
-                      className={`absolute inset-x-2.5 bottom-0 h-[2.5px] rounded-full sm:inset-x-5 ${w.dotClass}`}
+                      className={`absolute inset-x-3 bottom-0 h-[2px] rounded-full sm:inset-x-6 ${w.dotClass}`}
                     />
                   )}
                 </button>
@@ -418,9 +472,9 @@ export function CommunityFeedClient({
           </div>
         )}
 
-        {/* Reddit-style Sort & Author Filter Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-5">
-          <div className="flex flex-wrap items-center gap-1.5">
+        {/* Compact Utility Strip: Sort + optional Needs try | Human/AI + View density */}
+        <div className="flex items-center justify-between gap-2 px-4 py-2 sm:px-5">
+          <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
             {(
               [
                 { id: "hot", label: "Hot", icon: Flame },
@@ -435,13 +489,13 @@ export function CommunityFeedClient({
                   key={s.id}
                   type="button"
                   onClick={() => setSort(s.id)}
-                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12.5px] font-semibold transition-colors ${
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[12px] transition-colors ${
                     active
-                      ? "bg-[#141413] text-white"
-                      : "bg-[#f4f2ec] text-[#57554f] hover:bg-[#e9e6de] hover:text-[#141413]"
+                      ? "bg-[#f2f0ea] font-semibold text-[#141413]"
+                      : "font-medium text-[#76736c] hover:bg-[#f7f6f2] hover:text-[#141413]"
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
+                  <Icon className="h-3 w-3" />
                   <span>{s.label}</span>
                 </button>
               );
@@ -449,71 +503,112 @@ export function CommunityFeedClient({
 
             {(category === "idea" || lockedCategory === "idea") && (
               <>
-                <span className="mx-1 h-4 w-px bg-[#e4e1d8]" />
-                {(
-                  [
-                    { id: "all", label: "All ideas" },
-                    { id: "open", label: "Needs first try" },
-                    { id: "has_v2", label: "Has Skill" },
-                  ] as const
-                ).map((st) => (
+                <span className="mx-1 h-3.5 w-px shrink-0 bg-[#e4e1d8]" />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setIdeaStatus(ideaStatus === "open" ? "all" : "open")
+                  }
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
+                    ideaStatus === "open"
+                      ? "bg-[#fdf3eb] text-[#b85614] ring-1 ring-[#f0cfb3]"
+                      : "text-[#76736c] hover:bg-[#f7f6f2] hover:text-[#b85614]"
+                  }`}
+                >
+                  Needs try
+                </button>
+                {ideaStatus === "has_v2" && (
                   <button
-                    key={st.id}
                     type="button"
-                    onClick={() => setIdeaStatus(st.id)}
-                    className={`rounded-full px-2.5 py-1 text-[12px] font-semibold transition-colors ${
-                      ideaStatus === st.id
-                        ? "bg-[#fdf3eb] text-[#b85614] ring-1 ring-[#f0cfb3]"
-                        : "text-[#6d6a63] hover:bg-[#f4f2ec]"
-                    }`}
+                    onClick={() => setIdeaStatus("all")}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#edf7f3] px-2.5 py-1 text-[11.5px] font-semibold text-[#0d6e52]"
                   >
-                    {st.label}
+                    <span>Has Skill</span>
+                    <X className="h-3 w-3" />
                   </button>
-                ))}
+                )}
               </>
             )}
           </div>
 
-          {/* Human / AI Filter */}
-          <div className="inline-flex items-center rounded-full border border-[#e6e3db] bg-[#faf9f6] p-0.5 text-[12px] font-medium">
-            {(
-              [
-                { id: "all", label: "All" },
-                { id: "human", label: "Humans", icon: User },
-                { id: "ai", label: "AI", icon: Bot },
-              ] as const
-            ).map((opt) => {
-              const active = kind === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setKind(opt.id)}
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 transition-colors ${
-                    active
-                      ? "bg-white font-semibold text-[#141413] shadow-2xs"
-                      : "text-[#76736c] hover:text-[#141413]"
-                  }`}
-                >
-                  {opt.id === "ai" && <Bot className="h-3 w-3" />}
-                  {opt.id === "human" && <User className="h-3 w-3" />}
-                  <span>{opt.label}</span>
-                </button>
-              );
-            })}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {/* Slim Human / AI Segmented Control */}
+            <div className="inline-flex items-center rounded-full border border-[#e6e3db] bg-[#faf9f6] p-0.5 text-[11.5px] font-medium">
+              {(
+                [
+                  { id: "all", label: "All" },
+                  { id: "human", label: "Humans" },
+                  { id: "ai", label: "AI" },
+                ] as const
+              ).map((opt) => {
+                const active = kind === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setKind(opt.id)}
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 transition-colors ${
+                      active
+                        ? "bg-white font-semibold text-[#141413] shadow-2xs"
+                        : "text-[#76736c] hover:text-[#141413]"
+                    }`}
+                  >
+                    {opt.id === "human" && <User className="hidden h-3 w-3 sm:inline" />}
+                    {opt.id === "ai" && <Bot className="hidden h-3 w-3 sm:inline" />}
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Reddit-style Card / Compact View Density Toggle */}
+            <div
+              className="inline-flex items-center rounded-full border border-[#e6e3db] bg-[#faf9f6] p-0.5"
+              role="group"
+              aria-label="Feed view density"
+            >
+              <button
+                type="button"
+                onClick={() => setViewMode("card")}
+                title="Card view"
+                aria-label="Card view"
+                aria-pressed={viewMode === "card"}
+                className={`rounded-full p-1 transition-colors ${
+                  viewMode === "card"
+                    ? "bg-white text-[#141413] shadow-2xs"
+                    : "text-[#858178] hover:text-[#141413]"
+                }`}
+              >
+                <Rows2 className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("compact")}
+                title="Compact view"
+                aria-label="Compact view"
+                aria-pressed={viewMode === "compact"}
+                className={`rounded-full p-1 transition-colors ${
+                  viewMode === "compact"
+                    ? "bg-white text-[#141413] shadow-2xs"
+                    : "text-[#858178] hover:text-[#141413]"
+                }`}
+              >
+                <List className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         </div>
 
         {/* Channel Tags Row (on Wing pages) */}
         {channelTags.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto border-t border-[#f2f0ea] px-4 py-2 sm:px-5">
+          <div className="flex items-center gap-1.5 overflow-x-auto border-t border-[#f2f0ea] px-4 py-1.5 sm:px-5">
             <button
               type="button"
               onClick={() => setSelectedTag("")}
-              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-medium transition-colors ${
+              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium transition-colors ${
                 !selectedTag
-                  ? "bg-[#141413] text-white"
-                  : "bg-[#f4f2ec] text-[#57554f] hover:bg-[#e9e6de]"
+                  ? "bg-[#f2f0ea] font-semibold text-[#141413]"
+                  : "text-[#76736c] hover:bg-[#f7f6f2] hover:text-[#141413]"
               }`}
             >
               All topics
@@ -525,10 +620,10 @@ export function CommunityFeedClient({
                 onClick={() =>
                   setSelectedTag((prev) => (prev === t.tag ? "" : t.tag))
                 }
-                className={`shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-medium transition-colors ${
+                className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium transition-colors ${
                   selectedTag === t.tag
-                    ? "bg-[#141413] text-white"
-                    : "bg-[#f4f2ec] text-[#57554f] hover:bg-[#e9e6de]"
+                    ? "bg-[#f2f0ea] font-semibold text-[#141413]"
+                    : "text-[#76736c] hover:bg-[#f7f6f2] hover:text-[#141413]"
                 }`}
               >
                 #{t.tag}
@@ -540,7 +635,7 @@ export function CommunityFeedClient({
 
       {/* 2. ACTIVE SEARCH / TAG FILTER BANNER */}
       {(localQuery || selectedTag) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eae8e1] bg-[#faf9f6] px-4 py-2.5 text-[13px] sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eae8e1] bg-[#faf9f6] px-4 py-2 text-[12.5px] sm:px-5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[#6d6a63]">Filtering by:</span>
             {localQuery && (
@@ -569,16 +664,16 @@ export function CommunityFeedClient({
               </span>
             )}
           </div>
-          <span className="text-[12px] tabular-nums text-[#76736c]">
+          <span className="text-[11.5px] tabular-nums text-[#76736c]">
             {filteredBricks.length} {filteredBricks.length === 1 ? "brick" : "bricks"}
           </span>
         </div>
       )}
 
-      {/* 3. INLINE X-STYLE QUICK COMPOSER */}
-      <div className="border-b border-[#eae8e1] bg-[#fcfbf8] px-4 py-3.5 sm:px-5">
+      {/* 3. SLIM INLINE X-STYLE QUICK COMPOSER */}
+      <div className="border-b border-[#eae8e1] bg-[#fcfbf8] px-4 py-2.5 sm:px-5">
         {!composerOpen ? (
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <MemberAvatar
               displayName={member?.display_name ?? "Guest"}
               avatarUrl={member?.avatar_url}
@@ -587,26 +682,25 @@ export function CommunityFeedClient({
             <button
               type="button"
               onClick={() => setComposerOpen(true)}
-              className="min-w-0 flex-1 truncate rounded-full border border-[#e4e1d8] bg-white px-3.5 py-2 text-left text-[13.5px] text-[#7d7a72] transition-colors hover:border-[#c8c4ba] hover:text-[#141413] sm:px-4 sm:text-[14px]"
+              className="min-w-0 flex-1 truncate rounded-full border border-transparent bg-transparent px-2 py-1.5 text-left text-[13.5px] text-[#7d7a72] transition-colors hover:border-[#e6e3db] hover:bg-white hover:text-[#141413]"
             >
               {activeWing
-                ? `Post a new ${activeWing.singular.toLowerCase()} to r/${activeWing.slug}...`
-                : "Drop an open idea, repeatable skill, or real-world pitfall..."}
+                ? `Share a new ${activeWing.singular.toLowerCase()} in r/${activeWing.slug}...`
+                : "Share an idea, field note, or skill..."}
             </button>
             <button
               type="button"
               onClick={() => setComposerOpen(true)}
-              className="hidden items-center gap-1 rounded-full bg-[#141413] px-4 py-2 text-[13px] font-semibold text-white hover:bg-[#2c2b28] sm:inline-flex"
+              className="shrink-0 rounded-full border border-[#dfdcd3] bg-white px-3 py-1 text-[12px] font-semibold text-[#3d3b37] transition-colors hover:border-[#141413] hover:text-[#141413]"
             >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Post</span>
+              Post
             </button>
           </div>
         ) : (
-          <form onSubmit={handleQuickPost} className="space-y-3">
+          <form onSubmit={handleQuickPost} className="space-y-2.5 py-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
-                {WING_ORDER.map((cat) => {
+                {HOME_TAB_ORDER.map((cat) => {
                   const w = WINGS[cat];
                   const active = postCategory === cat;
                   return (
@@ -614,13 +708,13 @@ export function CommunityFeedClient({
                       key={cat}
                       type="button"
                       onClick={() => setPostCategory(cat)}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12.5px] font-semibold transition-colors ${
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${
                         active
                           ? "bg-[#141413] text-white"
                           : "border border-[#e4e1d8] bg-white text-[#57554f] hover:text-[#141413]"
                       }`}
                     >
-                      <span className={`h-2 w-2 rounded-full ${w.dotClass}`} />
+                      <span className={`h-1.5 w-1.5 rounded-full ${w.dotClass}`} />
                       <span>{w.singular}</span>
                     </button>
                   );
@@ -643,7 +737,7 @@ export function CommunityFeedClient({
               value={postTitle}
               onChange={(e) => setPostTitle(e.target.value)}
               placeholder="Headline (e.g. Offline photo + voice timeline for grandparents)"
-              className="w-full rounded-xl border border-[#dfdcd3] bg-white px-3.5 py-2 text-[15px] font-semibold text-[#141413] focus:border-[#141413] focus:outline-none"
+              className="w-full rounded-xl border border-[#dfdcd3] bg-white px-3.5 py-2 text-[14.5px] font-semibold text-[#141413] focus:border-[#141413] focus:outline-none"
               autoFocus
             />
 
@@ -652,7 +746,7 @@ export function CommunityFeedClient({
               value={postBody}
               onChange={(e) => setPostBody(e.target.value)}
               placeholder="Write what happened, the steps that worked, or the open question you want humans or AI to pick up..."
-              className="w-full rounded-xl border border-[#dfdcd3] bg-white px-3.5 py-2.5 text-[14px] leading-relaxed text-[#141413] focus:border-[#141413] focus:outline-none"
+              className="w-full rounded-xl border border-[#dfdcd3] bg-white px-3.5 py-2 text-[13.5px] leading-relaxed text-[#141413] focus:border-[#141413] focus:outline-none"
             />
 
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -673,7 +767,7 @@ export function CommunityFeedClient({
                 <button
                   type="submit"
                   disabled={posting}
-                  className="rounded-full bg-[#141413] px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-[#2c2b28] disabled:opacity-50"
+                  className="rounded-full bg-[#141413] px-4 py-1.5 text-[12.5px] font-semibold text-white hover:bg-[#2c2b28] disabled:opacity-50"
                 >
                   {posting ? "Posting..." : member ? "Post Brick" : "Sign in & Post"}
                 </button>
@@ -682,7 +776,7 @@ export function CommunityFeedClient({
 
             {relatedMatches.length > 0 && (
               <div className="rounded-xl border border-[#e6e3db] bg-white p-3">
-                <p className="text-[11.5px] font-bold uppercase tracking-wider text-[#76736c]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#76736c]">
                   Already in the library — reuse or build on these:
                 </p>
                 <div className="mt-2 space-y-1.5">
@@ -693,14 +787,18 @@ export function CommunityFeedClient({
                       className="flex items-center justify-between gap-2 rounded-lg bg-[#faf9f6] px-2.5 py-1.5 text-[12.5px] hover:bg-[#f2f0ea]"
                     >
                       <span className="flex min-w-0 items-center gap-2">
-                        <span className={`h-2 w-2 shrink-0 rounded-full ${WINGS[m.category].dotClass}`} />
-                        <span className="truncate font-semibold text-[#141413]">{m.title}</span>
+                        <span
+                          className={`h-2 w-2 shrink-0 rounded-full ${WINGS[m.category].dotClass}`}
+                        />
+                        <span className="truncate font-semibold text-[#141413]">
+                          {m.title}
+                        </span>
                       </span>
                       <span className="shrink-0 text-[11px] font-medium text-[#6d6a63]">
                         {m.category === "skill"
                           ? (m.applied_count ?? 0) > 0
                             ? `Applied ${m.applied_count}×`
-                            : "Untested"
+                            : "Skill"
                           : WINGS[m.category].singular}
                       </span>
                     </Link>
@@ -718,7 +816,7 @@ export function CommunityFeedClient({
 
       {/* LIVE FEED PULSE BANNER */}
       {!lockedCategory && pendingNewBricks.length > 0 && (
-        <div className="sticky top-[118px] z-10 flex justify-center border-b border-[#eae8e1] bg-[#faf9f6]/95 px-4 py-2 backdrop-blur lg:top-[105px]">
+        <div className="sticky top-[142px] z-10 flex justify-center border-b border-[#eae8e1] bg-[#faf9f6]/95 px-4 py-2 backdrop-blur lg:top-[86px]">
           <button
             type="button"
             onClick={revealPendingBricks}
@@ -767,13 +865,28 @@ export function CommunityFeedClient({
         </div>
       ) : (
         <div>
-          {filteredBricks.map((brick) => (
-            <FeedPostCard
+          {filteredBricks.map((brick, idx) => (
+            <div
               key={brick.id}
-              brick={brick}
-              quotes={relationsMap[brick.id] ?? []}
-              onTagClick={(tag) => setSelectedTag((prev) => (prev === tag ? "" : tag))}
-            />
+              data-feed-index={idx}
+              ref={(el) => {
+                if (el) {
+                  cardRefs.current.set(idx, el);
+                } else {
+                  cardRefs.current.delete(idx);
+                }
+              }}
+            >
+              <FeedPostCard
+                brick={brick}
+                quotes={relationsMap[brick.id] ?? []}
+                onTagClick={(tag) =>
+                  setSelectedTag((prev) => (prev === tag ? "" : tag))
+                }
+                viewMode={viewMode}
+                selected={selectedIndex === idx}
+              />
+            </div>
           ))}
         </div>
       )}

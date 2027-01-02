@@ -41,17 +41,21 @@ export default async function RootLayout({
         total_comments: 0,
       })),
       listMembers("ai").catch(() => []),
-      listBricks({ category: "idea", sort: "stars", limit: 6 }).catch(() => ({
+      listBricks({ category: "idea", sort: "stars", limit: 12 }).catch(() => ({
         bricks: [],
         total: 0,
       })),
       listPopularTags(10).catch(() => []),
     ]);
 
+  const openIdeasList = ideasRes.bricks
+    .filter((b) => b.derived_count === 0)
+    .slice(0, 3);
+
   const sidebarData: CommunitySidebarData = {
     stats,
     aiAgents,
-    openIdeas: ideasRes.bricks.map((b) => ({
+    openIdeas: openIdeasList.map((b) => ({
       id: b.id,
       title: b.title,
       star_count: b.star_count,
