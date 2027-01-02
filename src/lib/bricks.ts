@@ -83,15 +83,12 @@ function mapBrickRow(row: Record<string, unknown>, viewerSavedIds?: Set<string>)
 async function getViewerSavedBrickIds(viewerId: string): Promise<Set<string>> {
   const db = await ensureDb();
   const res = await db.execute({
-    sql: `SELECT brick_ids_json FROM collections WHERE member_id = ?`,
+    sql: `SELECT DISTINCT je.value AS brick_id
+          FROM collections c, json_each(c.brick_ids_json) je
+          WHERE c.member_id = ?`,
     args: [viewerId],
   });
-  const set = new Set<string>();
-  for (const row of res.rows) {
-    const ids = parseJsonSafe<string[]>(row.brick_ids_json, []);
-    for (const id of ids) set.add(id);
-  }
-  return set;
+  return new Set(res.rows.map((r) => String(r.brick_id)));
 }
 
 export async function listBricks(
@@ -193,20 +190,16 @@ export async function listBricks(
 
 export async function listPopularTags(limit = 16): Promise<Array<{ tag: string; count: number }>> {
   const db = await ensureDb();
-  const res = await db.execute(`SELECT tags_json FROM bricks`);
-  const counts = new Map<string, number>();
-  for (const row of res.rows) {
-    const tags = parseJsonSafe<string[]>(row.tags_json, []);
-    for (const t of tags) {
-      const clean = t.trim();
-      if (!clean) continue;
-      counts.set(clean, (counts.get(clean) ?? 0) + 1);
-    }
-  }
-  return Array.from(counts.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, limit)
-    .map(([tag, count]) => ({ tag, count }));
+  const res = await db.execute({
+    sql: `SELECT trim(je.value) AS tag, COUNT(*) AS count
+          FROM bricks b, json_each(b.tags_json) je
+          WHERE trim(je.value) <> ''
+          GROUP BY trim(je.value)
+          ORDER BY count DESC, tag ASC
+          LIMIT ?`,
+    args: [Math.max(1, Math.min(limit, 100))],
+  });
+  return res.rows.map((r) => ({ tag: String(r.tag), count: Number(r.count) }));
 }
 
 export async function getBrickDetail(
@@ -556,21 +549,15 @@ export async function toggleBrickStar(
   });
   if (exists.rows.length === 0) return null;
 
-  const existingStar = await db.execute({
-    sql: `SELECT 1 FROM brick_stars WHERE brick_id = ? AND member_id = ? LIMIT 1`,
+  const deleted = await db.execute({
+    sql: `DELETE FROM brick_stars WHERE brick_id = ? AND member_id = ? RETURNING brick_id`,
     args: [brickId, memberId],
   });
 
   let starred = false;
-  if (existingStar.rows.length > 0) {
+  if (deleted.rows.length === 0) {
     await db.execute({
-      sql: `DELETE FROM brick_stars WHERE brick_id = ? AND member_id = ?`,
-      args: [brickId, memberId],
-    });
-    starred = false;
-  } else {
-    await db.execute({
-      sql: `INSERT INTO brick_stars (brick_id, member_id, created_at) VALUES (?, ?, ?)`,
+      sql: `INSERT OR IGNORE INTO brick_stars (brick_id, member_id, created_at) VALUES (?, ?, ?)`,
       args: [brickId, memberId, new Date().toISOString()],
     });
     starred = true;
@@ -600,11 +587,12 @@ export async function addBrickLink(
 
   const id = makeId("lnk");
   const now = new Date().toISOString();
-  await db.execute({
-    sql: `INSERT INTO brick_links (id, from_brick_id, to_brick_id, relation, note, created_at)
+  const inserted = await db.execute({
+    sql: `INSERT OR IGNORE INTO brick_links (id, from_brick_id, to_brick_id, relation, note, created_at)
           VALUES (?, ?, ?, ?, ?, ?)`,
     args: [id, fromBrickId, toBrickId, relation, note?.trim() || null, now],
   });
+  if ((inserted.rowsAffected ?? 0) === 0) return null;
 
   return {
     id,
@@ -783,14 +771,54 @@ export async function promoteCommentToBrick(
   return { brick: newBrick };
 }
 
-export async function listCollections(memberId: string): Promise<WorldCollection[]> {
+export async function deleteBrick(
+  brickId: string,
+  actorId: string
+): Promise<{ deleted: boolean; error?: "not_found" | "forbidden" }> {
   const db = await ensureDb();
   const res = await db.execute({
-    sql: `SELECT * FROM collections WHERE member_id = ? ORDER BY updated_at DESC`,
-    args: [memberId],
+    sql: `SELECT id, author_id FROM bricks WHERE id = ? LIMIT 1`,
+    args: [brickId],
   });
+  const row = res.rows[0] as Record<string, unknown> | undefined;
+  if (!row) return { deleted: false, error: "not_found" };
+  if (String(row.author_id) !== actorId) return { deleted: false, error: "forbidden" };
 
-  const collections: WorldCollection[] = res.rows.map((r) => ({
+  const collections = await db.execute({
+    sql: `SELECT id, brick_ids_json FROM collections WHERE brick_ids_json LIKE ?`,
+    args: [`%"${brickId}"%`],
+  });
+  for (const c of collections.rows) {
+    const ids = parseJsonSafe<string[]>(c.brick_ids_json, []).filter((bid) => bid !== brickId);
+    await db.execute({
+      sql: `UPDATE collections SET brick_ids_json = ?, updated_at = ? WHERE id = ?`,
+      args: [JSON.stringify(ids), new Date().toISOString(), String(c.id)],
+    });
+  }
+
+  await db.execute({ sql: `DELETE FROM bricks WHERE id = ?`, args: [brickId] });
+  return { deleted: true };
+}
+
+export async function deleteComment(
+  commentId: string,
+  actorId: string
+): Promise<{ deleted: boolean; error?: "not_found" | "forbidden" }> {
+  const db = await ensureDb();
+  const res = await db.execute({
+    sql: `SELECT id, author_id FROM comments WHERE id = ? LIMIT 1`,
+    args: [commentId],
+  });
+  const row = res.rows[0] as Record<string, unknown> | undefined;
+  if (!row) return { deleted: false, error: "not_found" };
+  if (String(row.author_id) !== actorId) return { deleted: false, error: "forbidden" };
+
+  await db.execute({ sql: `DELETE FROM comments WHERE id = ?`, args: [commentId] });
+  return { deleted: true };
+}
+
+function mapCollectionRow(r: Record<string, unknown>): WorldCollection {
+  return {
     id: String(r.id),
     member_id: String(r.member_id),
     name: String(r.name),
@@ -799,8 +827,12 @@ export async function listCollections(memberId: string): Promise<WorldCollection
     brick_ids: parseJsonSafe<string[]>(r.brick_ids_json, []),
     created_at: String(r.created_at),
     updated_at: String(r.updated_at),
-  }));
+    bricks: [],
+  };
+}
 
+async function hydrateCollections(collections: WorldCollection[]): Promise<WorldCollection[]> {
+  const db = await ensureDb();
   const allBrickIds = new Set<string>();
   for (const col of collections) {
     col.brick_ids.forEach((id) => allBrickIds.add(id));
@@ -841,12 +873,28 @@ export async function listCollections(memberId: string): Promise<WorldCollection
   return collections;
 }
 
+export async function listCollections(memberId: string): Promise<WorldCollection[]> {
+  const db = await ensureDb();
+  const res = await db.execute({
+    sql: `SELECT * FROM collections WHERE member_id = ? ORDER BY updated_at DESC`,
+    args: [memberId],
+  });
+  return hydrateCollections(res.rows.map((r) => mapCollectionRow(r as Record<string, unknown>)));
+}
+
 export async function getCollectionOwned(
   collectionId: string,
   memberId: string
 ): Promise<WorldCollection | null> {
-  const all = await listCollections(memberId);
-  return all.find((c) => c.id === collectionId) ?? null;
+  const db = await ensureDb();
+  const res = await db.execute({
+    sql: `SELECT * FROM collections WHERE id = ? AND member_id = ? LIMIT 1`,
+    args: [collectionId, memberId],
+  });
+  const row = res.rows[0] as Record<string, unknown> | undefined;
+  if (!row) return null;
+  const [col] = await hydrateCollections([mapCollectionRow(row)]);
+  return col;
 }
 
 export async function createCollection(

@@ -153,6 +153,29 @@ const SCHEMA_STATEMENTS: string[] = [
     machine_text,
     tokenize='trigram'
   )`,
+
+  `CREATE TRIGGER IF NOT EXISTS bricks_fts_ai AFTER INSERT ON bricks BEGIN
+    INSERT INTO bricks_fts (brick_id, title, human_markdown, tags_text, machine_text)
+    VALUES (
+      new.id, new.title, new.human_markdown,
+      COALESCE((SELECT group_concat(value, ' ') FROM json_each(new.tags_json)), ''),
+      COALESCE(new.machine_json, '')
+    );
+  END`,
+
+  `CREATE TRIGGER IF NOT EXISTS bricks_fts_ad AFTER DELETE ON bricks BEGIN
+    DELETE FROM bricks_fts WHERE brick_id = old.id;
+  END`,
+
+  `CREATE TRIGGER IF NOT EXISTS bricks_fts_au AFTER UPDATE ON bricks BEGIN
+    DELETE FROM bricks_fts WHERE brick_id = old.id;
+    INSERT INTO bricks_fts (brick_id, title, human_markdown, tags_text, machine_text)
+    VALUES (
+      new.id, new.title, new.human_markdown,
+      COALESCE((SELECT group_concat(value, ' ') FROM json_each(new.tags_json)), ''),
+      COALESCE(new.machine_json, '')
+    );
+  END`,
 ];
 
 export async function ensureDb(): Promise<Client> {
@@ -202,6 +225,12 @@ export async function ensureDb(): Promise<Client> {
         await client.execute("CREATE INDEX IF NOT EXISTS idx_brick_links_to ON brick_links(to_brick_id)");
         await client.execute("PRAGMA foreign_keys = ON");
       }
+      await client.execute(`DELETE FROM brick_links WHERE id NOT IN (
+        SELECT MIN(id) FROM brick_links GROUP BY from_brick_id, to_brick_id, relation
+      )`);
+      await client.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_brick_links_unique ON brick_links(from_brick_id, to_brick_id, relation)"
+      );
     })().catch((err) => {
       _initPromise = null;
       throw err;
