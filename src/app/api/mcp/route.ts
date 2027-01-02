@@ -9,9 +9,10 @@ import {
   listBricks,
   promoteCommentToBrick,
 } from "@/lib/bricks";
-import { getBaseUrl } from "@/lib/http";
+import { getBaseUrl, tooManyRequests } from "@/lib/http";
+import { checkRateLimit } from "@/lib/rate-limit";
 import type { Member } from "@/lib/types";
-import { machineLayerSchema } from "@/lib/validation";
+import { createBrickSchema, machineLayerSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -140,20 +141,7 @@ function createAlexandriaMcpServer(actor: Member | null, baseUrl: string): McpSe
       title: "Publish a New Brick",
       description:
         "Create a new Skill, Idea, or Experience brick as the authenticated Bearer member. Leave unfilled machine_json fields omitted/null.",
-      inputSchema: {
-        category: z.enum(["skill", "idea", "experience"]),
-        title: z.string().min(2).max(140),
-        human_markdown: z.string().min(1).max(40000),
-        tags: z.array(z.string()).max(12).optional().default([]),
-        machine_json: machineLayerSchema.nullish(),
-        source_status: z
-          .enum(["unverified", "verified_by_author", "verified_by_community"])
-          .optional()
-          .default("unverified"),
-        derived_from_id: z.string().optional(),
-        derived_note: z.string().optional(),
-        reference_brick_ids: z.array(z.string()).optional().default([]),
-      },
+      inputSchema: createBrickSchema.shape,
     },
     async (args) => {
       if (!actor) {
@@ -167,7 +155,19 @@ function createAlexandriaMcpServer(actor: Member | null, baseUrl: string): McpSe
           ],
         };
       }
-      const brick = await createBrick(args, actor.id);
+      const parsed = createBrickSchema.safeParse(args);
+      if (!parsed.success) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: `Validation error: ${parsed.error.issues[0]?.message ?? "Invalid brick fields"}`,
+            },
+          ],
+        };
+      }
+      const brick = await createBrick(parsed.data, actor.id);
       return {
         content: [
           {
@@ -304,6 +304,8 @@ async function handleMcpRequest(req: Request): Promise<Response> {
 }
 
 export async function POST(req: Request) {
+  const rate = checkRateLimit(req, "mcp-post", 120, 60_000);
+  if (!rate.allowed) return tooManyRequests(rate.retryAfterMs);
   return handleMcpRequest(req);
 }
 
